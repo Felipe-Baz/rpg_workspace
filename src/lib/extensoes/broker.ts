@@ -9,7 +9,8 @@ import { collection, doc, getDoc, getDocs, query, where } from "firebase/firesto
 import { db } from "../firebase";
 import { lerMundoJson, type Mundo } from "../mundo";
 import type { Mesa } from "../mesas";
-import { atender, leitorExemplo, type Leitor, type Perguntador, type Proponente, type Rolador } from "./broker-puro";
+import { lerCombate } from "../combate/leitura";
+import { atender, leitorExemplo, type AgenteCombate, type Leitor, type Perguntador, type Proponente, type Rolador } from "./broker-puro";
 import type { Pedido, Permissao } from "./capacidades";
 import { atenderEstado, type ContextoEstado, type PedidoEstado } from "./estado";
 
@@ -72,6 +73,9 @@ function leitorReal(mesa: Mesa, papel: "mestre" | "jogador", uid: string): Leito
         return { total: itens.length, itens };
       }
 
+      case "combate":
+        return lerCombate(mesa.id, mestre);
+
       case "mundo": {
         const snap = await getDoc(doc(db, "mesas", mesa.id, "mundo", "principal"));
         const json = snap.exists() ? str(snap.data().json) : "";
@@ -112,15 +116,17 @@ export function criarBroker(opcoes: {
   estado?: ContextoEstado;
   /** `RPG.rolar` com os dados 3D da mesa. Sem isso (prévia, automações em segundo plano), só sorteia o número. */
   rolar?: Rolador;
+  /** Ações de combate (`RPG.combate.agir`): só para o mestre, com a permissão `usar:combate`. */
+  agir?: AgenteCombate;
 }) {
   const leitor = opcoes.fonte === "exemplo" ? leitorExemplo : leitorReal(opcoes.mesa, opcoes.papel, opcoes.uid);
   const ctx = opcoes.estado;
   const atendenteEstado = ctx ? (p: PedidoEstado) => atenderEstado(p, ctx) : undefined;
   return async (pedido: Pedido): Promise<unknown> => {
-    const alvo = pedido.op === "estado" ? `${pedido.args.op} ${pedido.args.escopo}${pedido.args.jogador ? ` (${pedido.args.jogador})` : ""}` : pedido.alvo;
+    const alvo = pedido.op === "combate" ? `agir ${pedido.args.acao.tipo}` : pedido.op === "estado" ? `${pedido.args.op} ${pedido.args.escopo}${pedido.args.jogador ? ` (${pedido.args.jogador})` : ""}` : pedido.alvo;
     const registro = (ok: boolean, detalhe: string) => opcoes.aoRegistrar?.({ quando: Date.now(), op: pedido.op, alvo, ok, detalhe });
     try {
-      const r = await atender(pedido, opcoes.aprovadas, leitor, opcoes.propor, opcoes.perguntar, atendenteEstado, opcoes.rolar);
+      const r = await atender(pedido, opcoes.aprovadas, leitor, opcoes.propor, opcoes.perguntar, atendenteEstado, opcoes.rolar, opcoes.agir);
       const n = r && typeof r === "object" && "total" in r ? ` · ${(r as { total: number }).total} itens` : r && typeof r === "object" && "criados" in r ? ` · ${(r as { criados: unknown[] }).criados.length} criado(s)` : "";
       registro(true, `ok${n}`);
       return r;

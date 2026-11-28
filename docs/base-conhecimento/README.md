@@ -46,6 +46,7 @@ Ponto de entrada para qualquer agente (ou pessoa) que precise entender o site r�
 **Extensibilidade**
 - [extensoes](features/extensoes.md): mini-apps criados com IA, encaixes, extensões nativas.
 - [marcas-de-pacto](features/marcas-de-pacto.md): extensão nativa exclusiva de "O Juramento de Cinzas".
+- [tracking-de-combate](features/tracking-de-combate.md): extensão nativa opt-in de D&D 5e (mapa, iniciativa, ficha em modo combate; em desenvolvimento).
 
 ## Fluxos (`fluxos/`)
 

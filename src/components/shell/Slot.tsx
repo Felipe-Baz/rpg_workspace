@@ -12,7 +12,7 @@ import { useExtensoesContexto } from "./ExtensoesContext";
  * Só desenha extensões cujo manifesto declara este slot para o papel de quem está vendo.
  * Sem extensões, não renderiza nada (a tela continua idêntica).
  */
-export default function Slot({ nome, className = "" }: { nome: Extract<SlotId, "diario.jogador" | "visao-geral" | "sessao.painel">; className?: string }) {
+export default function Slot({ nome, className = "" }: { nome: Extract<SlotId, "diario.jogador" | "visao-geral" | "sessao.painel" | "combate.painel" | "combate.jogador">; className?: string }) {
   const mesa = useMesaAtual();
   const { extensoes, papel, base } = useExtensoesContexto();
   const itens = extensoes.flatMap((e) => {

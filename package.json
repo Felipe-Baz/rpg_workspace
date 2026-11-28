@@ -10,7 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test \"src/lib/**/*.test.ts\""
+    "test": "node --test \"src/lib/**/*.test.ts\"",
+    "test:rules": "firebase emulators:exec --only firestore --project rpg-rules-test \"node --test tests/rules/combate.rules.test.mjs\""
   },
   "dependencies": {
     "cannon-es": "^0.20.0",
@@ -29,6 +30,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -36,6 +38,7 @@
     "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "firebase-tools": "^15.37.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   },

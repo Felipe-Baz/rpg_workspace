@@ -72,7 +72,7 @@ export default function ShellJogador({ id, children }: { id: string; children: R
 
   const { inicio, grupos } = gruposNavJogador(
     base,
-    [...itensNativos(id, "jogador", nativas.config, souMestre), ...extensoes.flatMap((e) => {
+    [...itensNativos(id, "jogador", nativas.config, souMestre, mesa), ...extensoes.flatMap((e) => {
       const enc = encaixeDe(e.manifesto, "sidebar", "jogador");
       return enc ? [{ href: `${base}/extensoes/${e.id}`, rotulo: enc.rotulo || e.titulo, icone: Puzzle, ext: true }] : [];
     }), ...efeitos.recursos.map((r) => ({ href: `${base}/recursos/${r.extId}/${r.id}`, rotulo: r.plural, icone: Layers, ext: true }))],

@@ -10,6 +10,7 @@ import ThemeToggle from "../ThemeToggle";
 import AutomacoesHost from "../extensoes/AutomacoesHost";
 import PainelDados from "../sessao/PainelDados";
 import PedidoTesteJogador from "../sessao/PedidoTesteJogador";
+import AvisoCombate from "../combate/AvisoCombate";
 import RolagemProvider from "../dados/RolagemProvider";
 import PaletaComandos from "./PaletaComandos";
 import type { ExtensaoMesa } from "@/lib/extensoes/dados";
@@ -254,7 +255,7 @@ export default function ShellBase({ mesa, modo, inicio, grupos: gruposBrutos, ro
             </div>
           </header>
 
-          <main id="conteudo" tabIndex={-1} key={pathname} className={`anim-surgir mx-auto w-full min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:py-8 md:pb-8 ${/\/(ficha|personagens)$/.test(pathname) ? "max-w-none" : pathname.endsWith("/marcas") || pathname.endsWith("/livros") ? "max-w-7xl" : "max-w-5xl"}`}>{children}</main>
+          <main id="conteudo" tabIndex={-1} key={pathname} className={`anim-surgir mx-auto w-full min-w-0 flex-1 px-4 pb-24 pt-6 sm:px-8 sm:py-8 md:pb-8 ${/\/(ficha|personagens|combate)$/.test(pathname) ? "max-w-none" : pathname.endsWith("/marcas") || pathname.endsWith("/livros") ? "max-w-7xl" : "max-w-5xl"}`}>{children}</main>
         </div>
       </div>
       {/* Rolador de dados flutuante (disponível em qualquer tela da mesa) */}
@@ -280,6 +281,7 @@ export default function ShellBase({ mesa, modo, inicio, grupos: gruposBrutos, ro
 
       {modo === "mestre" && <AutomacoesHost />}
       {modo === "jogador" && <PedidoTesteJogador />}
+      {modo === "jogador" && <AvisoCombate mesa={mesa} />}
 
       {paleta && (
         <PaletaComandos

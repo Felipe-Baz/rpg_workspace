@@ -125,5 +125,6 @@ Todas exigem `Authorization: Bearer <ID token>` (`verificarToken`) e, para açõ
 ## Testes e scripts
 
 - `npm test` roda os `*.test.ts` de `src/lib` (Node, sem navegador).
+- `npm run test:rules` roda os testes das regras do Firestore do Tracking de combate (`tests/rules/`) no emulador local (precisa de Java; `firebase.json` define a porta).
 - `scripts/`: validações manuais com chave real (`validar-gemini`, `validar-assets`, `validar-conversao`), `aplicar-cors.mjs` (Storage), `gerar-lore.py`.
 - OpenSpec (`openspec/`): changes numeradas por fase; specs consolidadas em `openspec/specs/`.

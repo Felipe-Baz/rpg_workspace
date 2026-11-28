@@ -28,6 +28,15 @@ A barreira real é **Firestore Rules + Storage Rules + rotas de servidor**. A in
 | Extensões nativas: `extensoesNativas/{id}` | grava | lê (para saber o que mostrar) | Mestre pode ocultar as Marcas de Pacto dos jogadores; sem registro = visível |
 | `uso`, `usoRegistros`, `jobs` | lê | nada | Só o servidor escreve (Admin SDK) |
 | `bloqueados/{uid}` | lê | nada | Contas banidas da mesa; só o servidor escreve. A regra de "entrar na mesa" nega quem tem registro aqui |
+| Tracking de combate: `trilha`/`trilhaAtual` no documento do combate | só o mestre grava; todos os membros leem (links de áudio https) | lê | Regras do combate cobertas por `npm run test:rules` |
+| Tracking de combate: `macros/`, `gatilhos/` | tudo | nada | Automação do mestre; só com a extensão ligada |
+| Extensões: `usar:combate` / `ler:combate` | agir (sem aprovação por ação, 30/min) e ler tudo | só lê o que a tela dele mostra | O mestre aprova a permissão na instalação; jogador nunca age no combate por extensão |
+| Tracking de combate: `bau/` (baú do grupo) | tudo | só lê | Tesouro compartilhado; só o mestre entrega |
+| Tracking de combate: `zonas/`, `efeitos/` | tudo | só lê | Zonas e efeitos visuais são públicos aos membros; só o mestre grava |
+| Tracking de combate: `conjuracoes/` | tudo | cria a própria magia já rolada e lê só as próprias | O mestre rola as salvaguardas e aplica; afetar outro jogador exige aprovação |
+| Tracking de combate: `propostas/`, `eventos/` | tudo | cria a própria proposta de ataque e envia o dano após "acertou"; só lê as próprias; cria evento de oportunidade | O jogador não vê a CA do alvo nem o registro; o mestre resolve e aplica |
+| Tracking de combate: `encontros/**` | tudo, só com a extensão ligada | nada | Encontros preparados são só do mestre |
+| Tracking de combate: `combates/**` | tudo, só com a extensão ligada (D&D 5e) | lê o combate e os combatentes **visíveis**; altera só `pos` e `movUsado` do próprio token | PV exatos e notas em `combates/{id}/mestre/*` (só mestre); desligar fecha o acesso e preserva os dados |
 | Marcas (todas as coleções) | só na mesa `MESA_PADRAO` | só na mesa `MESA_PADRAO` e se o mestre não ocultou | Exclusividade e ocultação impostas pelas regras do Firestore |
 | Marcas: `lore`, `puzzles` | só ele | nada | Gabarito nunca vai ao cliente de jogador |
 | Marcas: `assignments`, `released`, `puzzleStatus` | escreve | lê o próprio | Mestre controla a progressão |

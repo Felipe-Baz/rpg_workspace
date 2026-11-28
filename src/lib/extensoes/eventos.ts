@@ -1,6 +1,7 @@
 // Eventos da mesa que uma extensão pode "ouvir" (automação). Puro e sem dependências.
 // A detecção é feita por DIFERENÇA entre dois instantâneos dos dados (não importa onde a mudança foi feita),
 // e só roda enquanto o mestre está com a mesa aberta (nada acontece com o app fechado).
+import { EXEMPLO_COMBATE } from "../combate/eventosCombate.ts";
 import type { Permissao } from "./capacidades.ts";
 
 export const EVENTOS = {
@@ -9,6 +10,19 @@ export const EVENTOS = {
   "jogador.entrou": { rotulo: "Jogador entrou na mesa", descricao: "Quando um jogador assume ou cria um personagem na mesa.", permissao: "ler:jogadores" },
   "sessao.registrada": { rotulo: "Sessão registrada", descricao: "Quando uma nova sessão é adicionada à mesa.", permissao: "ler:sessoes" },
   "dados.rolados": { rotulo: "Dados rolados", descricao: "Quando você rola dados no rolador da mesa.", permissao: null },
+  "combate.iniciado": { rotulo: "Combate iniciado", descricao: "Quando o mestre começa o combate (a iniciativa foi definida e o primeiro turno começou).", permissao: "ler:combate" },
+  "combate.encerrado": { rotulo: "Combate encerrado", descricao: "Quando o combate termina.", permissao: "ler:combate" },
+  "rodada.avancada": { rotulo: "Rodada avançou", descricao: "Quando uma nova rodada do combate começa.", permissao: "ler:combate" },
+  "turno.iniciado": { rotulo: "Turno iniciado", descricao: "Quando começa o turno de um combatente.", permissao: "ler:combate" },
+  "dano.aplicado": { rotulo: "Dano aplicado", descricao: "Quando um combatente sofre dano (já com resistências).", permissao: "ler:combate" },
+  "cura.aplicada": { rotulo: "Cura aplicada", descricao: "Quando um combatente recebe cura.", permissao: "ler:combate" },
+  "condicao.aplicada": { rotulo: "Condição aplicada", descricao: "Quando um combatente ganha uma condição.", permissao: "ler:combate" },
+  "condicao.removida": { rotulo: "Condição removida", descricao: "Quando um combatente perde uma condição.", permissao: "ler:combate" },
+  "magia.conjurada": { rotulo: "Magia conjurada", descricao: "Quando uma magia com alvos é resolvida no combate.", permissao: "ler:combate" },
+  "token.movido": { rotulo: "Token movido", descricao: "Quando um token muda de lugar no mapa.", permissao: "ler:combate" },
+  "combatente.derrotado": { rotulo: "Combatente derrotado", descricao: "Quando um combatente é marcado como derrotado (a 0 PV, no caso de monstros).", permissao: "ler:combate" },
+  "zona.criada": { rotulo: "Zona criada", descricao: "Quando uma zona (Névoa, Muralha de Fogo…) aparece no mapa.", permissao: "ler:combate" },
+  "zona.entrou": { rotulo: "Entrou numa zona", descricao: "Quando um combatente entra numa zona do mapa.", permissao: "ler:combate" },
   "estado.jogadorSalvou": { rotulo: "Jogador gravou dados", descricao: "Quando um jogador grava os próprios dados nesta extensão (escopo doJogador). Só avisa quem e quando; leia o conteúdo com RPG.estado.ler/listar.", permissao: null, escopo: "doJogador" },
 } as const satisfies Record<string, { rotulo: string; descricao: string; permissao: Permissao | null; escopo?: "doJogador" }>;
 
@@ -38,6 +52,7 @@ export const EXEMPLO_EVENTO: Record<EventoId, Record<string, unknown>> = {
   "sessao.registrada": { id: "s3", titulo: "O ritual", data: "2026-11-01" },
   "dados.rolados": { expressao: "d20+5", total: 17, critico: null },
   "estado.jogadorSalvou": { jogador: "j1", atualizadoEm: 1764000000000 },
+  ...EXEMPLO_COMBATE,
 };
 
 // ---------- detecção por diferença ----------

@@ -72,7 +72,7 @@ test("Marcas de Pacto existe só na mesa O Juramento de Cinzas", () => {
   assert.equal(nativaAtiva("outra-mesa", "marcas-de-pacto"), false);
   assert.deepEqual(nativasDaMesa("outra-mesa"), []);
   assert.equal(nativasDaMesa(MESA_JURAMENTO)[0].rota, "marcas");
-  assert.ok(NATIVAS.every((n) => n.mesas.length > 0));
+  assert.ok(NATIVAS.every((n) => (n.mesas?.length ?? 0) > 0 || (n.sistemas?.length ?? 0) > 0)); // exclusiva por mesa OU opt-in por sistema
 });
 
 import { nativaVisivel, nativasVisiveis } from "./nativas.ts";
@@ -85,4 +85,28 @@ test("Marcas de Pacto: o mestre sempre vê; o jogador vê, salvo se o mestre ocu
   assert.equal(nativaVisivel(MESA_JURAMENTO, "marcas-de-pacto", "jogador", { "marcas-de-pacto": { visivelJogadores: true } }), true);
   assert.equal(nativaVisivel("outra-mesa", "marcas-de-pacto", "jogador", {}), false);
   assert.equal(nativasVisiveis(MESA_JURAMENTO, "jogador", { "marcas-de-pacto": { visivelJogadores: false } }).length, 0);
+});
+
+import { nativaElegivel, nativaLigada, nativaLigadaVisivel, nativasLigadas } from "./nativas.ts";
+
+test("Tracking de combate: só existe em D&D 5e e só depois que o mestre liga", () => {
+  const dnd = { sistema: "D&D 5e" };
+  assert.equal(nativaElegivel(dnd, "tracking-de-combate"), true);
+  assert.equal(nativaElegivel({ sistema: "Tormenta20" }, "tracking-de-combate"), false);
+  assert.equal(nativaElegivel(dnd, "marcas-de-pacto"), false); // exclusiva por mesa, não opt-in
+  assert.equal(nativaLigada(dnd, "tracking-de-combate"), false); // desligada por padrão
+  const ligada = { ...dnd, extensoesNativas: { "tracking-de-combate": { ativa: true } } };
+  assert.equal(nativaLigada(ligada, "tracking-de-combate"), true);
+  // trocar de sistema com a extensão ligada a esconde (a ativação fica guardada)
+  assert.equal(nativaLigada({ ...ligada, sistema: "Outro" }, "tracking-de-combate"), false);
+  assert.equal(nativaLigada({ ...dnd, extensoesNativas: { "tracking-de-combate": { ativa: false } } }, "tracking-de-combate"), false);
+});
+
+test("Tracking de combate: o mestre sempre vê; o jogador, a menos que o mestre oculte", () => {
+  const m = (v?: boolean) => ({ sistema: "dnd5e", extensoesNativas: { "tracking-de-combate": { ativa: true, visivelJogadores: v } } });
+  assert.equal(nativaLigadaVisivel(m(undefined), "tracking-de-combate", "jogador"), true);
+  assert.equal(nativaLigadaVisivel(m(false), "tracking-de-combate", "jogador"), false);
+  assert.equal(nativaLigadaVisivel(m(false), "tracking-de-combate", "mestre"), true);
+  assert.deepEqual(nativasLigadas(m(false), "jogador"), []);
+  assert.equal(nativasLigadas(m(true), "jogador")[0]?.rota, "combate");
 });

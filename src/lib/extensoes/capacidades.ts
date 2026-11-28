@@ -1,5 +1,6 @@
 // Capacidades: o que uma extensão pode pedir ao app (API `window.RPG`) e as permissões que o mestre aprova.
 // Puro. Fonte única: o broker, a validação, a tela de consentimento e o prompt da IA leem daqui.
+import { validarAcaoCombate, type AcaoCombate } from "../combate/acoesExtensao.ts";
 import { permissaoDaAcao, validarAcoes, type Acao } from "./acoes.ts";
 import { EVENTOS, type EventoId } from "./eventos.ts";
 import { descricaoEstado, linhasConsentimentoEstado, validarPedidoEstado, type Escopo, type PedidoEstado } from "./estado.ts";
@@ -50,6 +51,13 @@ const LEITURAS = {
     retorno: "sumário: { titulo, subtitulo, secoes: [{ id, titulo, resumo }] } · seção: { id, titulo, resumo, blocos }",
     sensivel: false,
   },
+  "ler:combate": {
+    alvo: "combate",
+    rotulo: "Combate em andamento",
+    descricao: "Rodada, quem está na vez, combatentes (posição, condições, faixa de saúde), zonas e, para o mestre, PV e CA exatos. O jogador só recebe o que a tela de combate já mostra a ele. Exige a extensão Tracking de combate ligada na mesa.",
+    retorno: "{ ativo: boolean, status?, rodada?, turno?: { id, nome }, grade?: { colunas, linhas }, combatentes?: [{ id, nome, tipo, iniciativa, pos: { col, row }, condicoes, faixa, derrotado, pv?, pvMax?, ca? }], zonas?: [{ id, nome, forma, metros, origem }] }",
+    sensivel: true,
+  },
 } as const satisfies Record<string, { alvo: string; rotulo: string; descricao: string; retorno: string; sensivel: boolean }>;
 
 /** Escritas: `await RPG.criar(tipo, dados)` / `RPG.propor([...])`. Só o mestre; sempre com aprovação dele. */
@@ -86,6 +94,11 @@ const USOS = {
     rotulo: "Usar a IA do mestre",
     descricao: "Enviar perguntas curtas à IA configurada pelo mestre e receber texto. Consome o limite diário de uso da mesa, também quando um jogador usa a extensão.",
     assinatura: 'RPG.perguntar("texto")',
+  },
+  "usar:combate": {
+    rotulo: "Agir no combate",
+    descricao: "Mover tokens, aplicar dano, cura e condições, criar zonas no mapa e enviar mensagens ao mestre durante um combate. Só funciona quando o MESTRE usa a extensão, com no máximo 30 ações por minuto; tudo vai para o registro do combate (o dano pode ser desfeito) e não volta como evento para a própria extensão.",
+    assinatura: 'RPG.combate.agir({ tipo: "mover", combatente, col, row } | { tipo: "dano", combatente, valor, tipoDano? } | { tipo: "cura", combatente, valor } | { tipo: "condicao", combatente, condicao, ligar } | { tipo: "zona", nome, forma, metros, col, row, direcaoCol?, direcaoRow?, cor?, rodadas?, terrenoDificil? } | { tipo: "mensagem", texto })',
   },
 } as const satisfies Record<string, { rotulo: string; descricao: string; assinatura: string }>;
 
@@ -126,6 +139,7 @@ export type Pedido =
   | { id: number; op: "rolar"; alvo: "dados"; args: { expressao: string } }
   | { id: number; op: "propor"; alvo: "acoes"; args: { acoes: Acao[] } }
   | { id: number; op: "perguntar"; alvo: "ia"; args: { texto: string } }
+  | { id: number; op: "combate"; alvo: "agir"; args: { acao: AcaoCombate } }
   | { id: number; op: "estado"; alvo: "estado"; args: PedidoEstado };
 
 /** Valida a mensagem vinda do iframe. Qualquer coisa fora do formato esperado vira `null`. */
@@ -142,6 +156,10 @@ export function validarPedido(m: unknown): Pedido | null {
   }
   if (op === "perguntar" && alvo === "ia" && objeto && typeof objeto.texto === "string" && objeto.texto.trim().length > 0 && objeto.texto.length <= 2000) {
     return { id, op, alvo, args: { texto: objeto.texto } };
+  }
+  if (op === "combate" && alvo === "agir" && objeto) {
+    const acao = validarAcaoCombate(objeto.acao);
+    return acao ? { id, op, alvo, args: { acao } } : null;
   }
   if (op === "propor" && alvo === "acoes" && objeto) {
     const acoes = validarAcoes(objeto.acoes);
@@ -160,6 +178,7 @@ export function autorizar(aprovadas: readonly Permissao[], pedido: Pedido): { ok
   if (pedido.op === "rolar") return { ok: true }; // sem acesso a dados da mesa
   if (pedido.op === "estado") return { ok: true }; // escopos de estado: autorizados por `estadoAprovado` (estado.ts)
   if (pedido.op === "perguntar") return aprovadas.includes("usar:ia") ? { ok: true } : { ok: false, erro: "Permissão não concedida: usar:ia. O mestre precisa aprovar esta extensão com essa permissão." };
+  if (pedido.op === "combate") return aprovadas.includes("usar:combate") ? { ok: true } : { ok: false, erro: "Permissão não concedida: usar:combate. O mestre precisa aprovar esta extensão com essa permissão." };
   if (pedido.op === "propor") {
     const faltando = [...new Set(pedido.args.acoes.map(permissaoDaAcao))].filter((p) => !aprovadas.includes(p));
     return faltando.length ? { ok: false, erro: `Permissão não concedida: ${faltando.join(", ")}. O mestre precisa aprovar esta extensão com essa permissão.` } : { ok: true };
@@ -184,12 +203,14 @@ export function textoConsentimento(permissoes: readonly Permissao[], visivelAJog
     ? `\n\nAtenção: esta extensão lê dados que podem ser privados. ${visivelAJogadores ? "Como ela está liberada aos jogadores, cada um verá apenas o que a própria conta pode ver, mas o que a extensão guardar no estado dela é visível a todos que a usam." : "Se você a liberar aos jogadores depois, o que ela guardar no estado dela fica visível a todos que a usam."}`
     : "";
   const usaIa = permissoes.includes("usar:ia");
+  const agirCombate = permissoes.includes("usar:combate");
+  const aviso7 = agirCombate ? "\n\nCom a permissão de agir no combate, ela muda o combate sozinha (mover, dano, cura, condições, zonas), até 30 vezes por minuto, sem pedir aprovação a cada ação. Tudo aparece no registro do combate e o dano pode ser desfeito." : "";
   const aviso6 = usaIa ? "\n\nCada pergunta à IA usa a chave e o limite diário do mestre (inclusive quando um jogador usa a extensão)." : "";
   const aviso2 = cria ? "\n\nA criação de conteúdo só acontece quando você aprova cada pedido, e dá para desfazer em lote. Jogadores nunca criam conteúdo por esta extensão." : "";
   const aviso3 = eventos.length ? `\n\nEla também quer reagir sozinha a: ${eventos.map((e) => EVENTOS[e].rotulo.toLowerCase()).join(", ")}. Isso só acontece enquanto você está com a mesa aberta; qualquer criação continua pedindo a sua aprovação.` : "";
   const aviso4 = cria ? "\n\nSe um jogador usar a extensão e pedir algo, o pedido chega até você e só vira conteúdo se você aprovar." : "";
   const aviso5 = efeitos.length ? `\n\nEla também vai mudar a mesa inteira (enquanto estiver ativa; você pode desativá-la a qualquer momento):\n${efeitos.map((l) => `• ${l}`).join("\n")}` : "";
-  return `Esta extensão quer permissão para:\n${linhas.join("\n")}${aviso}${aviso2}${avisoAltera}${aviso4}${aviso6}${aviso3}${aviso5}${avisoEstado}`;
+  return `Esta extensão quer permissão para:\n${linhas.join("\n")}${aviso}${aviso2}${avisoAltera}${aviso4}${aviso6}${aviso7}${aviso3}${aviso5}${avisoEstado}`;
 }
 
 /** Referência da API para o prompt da IA, gerada do catálogo (a IA não inventa chamadas que não existem). */
@@ -205,6 +226,7 @@ export function descricaoApi(): string {
     escritas,
     '- await RPG.propor([{ tipo: "ficha", dados: {...} }, { tipo: "missao", op: "alterar", id, mudancas: {...} }, { tipo: "ficha", op: "excluir", id }]) → várias ações de uma vez, com UMA aprovação (máx. 20; sem "op" = criar). RPG.criar(tipo, dados), RPG.alterar(tipo, id, mudancas) e RPG.excluir(tipo, id) são atalhos de uma ação. Todas resolvem com { lote, criados: [{ tipo, id, nome }], alterados: [...], excluidos: [...], avisos: [texto] }.',
     "- Alterar/excluir: use os ids que RPG.ler(\"fichas\"/\"missoes\") devolve. Só fichas do mestre e missões da mesa. Em \"etapas\", mande a lista completa: etapas com id são mantidas/alteradas, sem id são novas, e as que ficarem de fora são removidas.",
+    "- Combate (só com a extensão Tracking de combate ligada). Leitura: await RPG.ler(\"combate\") (ver acima). Ação (só quando o MESTRE usa a extensão): await RPG.combate.agir({ tipo, ... }) com os tipos descritos em \"usar:combate\"; os combatentes são identificados pelo id (ou pelo nome exato) de RPG.ler(\"combate\"). Para reagir ao que acontece no combate use os eventos combate.*, rodada.avancada, turno.iniciado, dano.aplicado etc. Encaixes de tela: \"combate.painel\" (mestre) e \"combate.jogador\" (jogador) mostram a extensão ao lado do mapa.",
     descricaoEstado(),
     "- window.RPG.contexto: quando a extensão é aberta a partir de uma missão ou ficha (encaixes \"missao.acoes\" e \"ficha.acoes\"), vem { tipo: \"missao\"|\"ficha\", id, ... } com os dados dela; caso contrário é null.",
   ].join("\n");

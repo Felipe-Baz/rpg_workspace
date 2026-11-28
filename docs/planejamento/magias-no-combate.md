@@ -1,6 +1,6 @@
 # Planejamento: magias aplicadas no combate (tracking de combate)
 
-> **Status: plano. Nada disto existe ainda.** Depende de um **tracking de combate** (iniciativa, turnos, alvos no mapa) que o site ainda não tem. Hoje a ficha só **rola** os dados das magias; quem aplica o resultado (tirar PV de alguém, curar, marcar condição) é o jogador/mestre à mão. Contexto: [`features/ficha-dnd5e.md`](../base-conhecimento/features/ficha-dnd5e.md) (catálogo de magias, `mecanica`, `planoDeConjuracao`) e [`ficha-dnd5e-automatizada.md`](ficha-dnd5e-automatizada.md).
+> **Status: em grande parte implementado como a Fase 5 do tracking de combate (ver [features/tracking-de-combate.md](../base-conhecimento/features/tracking-de-combate.md)); este documento fica como histórico das decisões.** Depende de um **tracking de combate** (iniciativa, turnos, alvos no mapa) que o site ainda não tem. Hoje a ficha só **rola** os dados das magias; quem aplica o resultado (tirar PV de alguém, curar, marcar condição) é o jogador/mestre à mão. Contexto: [`features/ficha-dnd5e.md`](../base-conhecimento/features/ficha-dnd5e.md) (catálogo de magias, `mecanica`, `planoDeConjuracao`) e [`ficha-dnd5e-automatizada.md`](ficha-dnd5e-automatizada.md).
 
 ## 1. Ideia
 

@@ -55,3 +55,6 @@ validacao-conversao-saida/
 /docs/rpg-especifico/
 /docs/temp/
 /docs/planejamento/finished/
+firestore-debug.log
+firebase-debug.log
+ui-debug.log

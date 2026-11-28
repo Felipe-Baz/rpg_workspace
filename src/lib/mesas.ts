@@ -44,6 +44,8 @@ export type Mesa = {
   sessoes: Sessao[];
   /** Regras opcionais do sistema ligadas pelo mestre (ex.: D&D 5e: `talentos`, `multiclasse`). Ausente = padrão do sistema. */
   opcoesRegras?: Record<string, boolean>;
+  /** Extensões nativas opt-in (ex.: `tracking-de-combate`), ligadas pelo mestre. Desligar preserva os dados da extensão. */
+  extensoesNativas?: Record<string, { ativa: boolean; visivelJogadores?: boolean }>;
 };
 
 // Documento mesas/{id}/segredos/mestre — só o mestre lê e escreve.
@@ -144,7 +146,7 @@ function gerarCodigo() {
 
 export async function criarMesa(
   donoUid: string,
-  dados: Pick<Mesa, "nome" | "sistema" | "descricao" | "cor" | "status">,
+  dados: Pick<Mesa, "nome" | "sistema" | "descricao" | "cor" | "status"> & Partial<Pick<Mesa, "extensoesNativas">>,
 ): Promise<string> {
   const mesa: Mesa = {
     ...dados,
@@ -233,6 +235,11 @@ export function atualizarMesa(id: string, patch: Partial<Mesa>) {
   recalcular();
   clearTimeout(timers.get(id));
   timers.set(id, setTimeout(() => enviar(id), DEBOUNCE_MS));
+}
+
+/** Liga/desliga uma extensão nativa opt-in na mesa (só o mestre grava; as regras do Firestore já exigem o dono). */
+export function definirNativaMesa(mesa: Mesa, id: string, estado: { ativa: boolean; visivelJogadores?: boolean }) {
+  atualizarMesa(mesa.id, { extensoesNativas: { ...mesa.extensoesNativas, [id]: { ...mesa.extensoesNativas?.[id], ...estado } } });
 }
 
 export async function excluirMesa(mesa: Mesa) {

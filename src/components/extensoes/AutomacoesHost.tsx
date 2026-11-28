@@ -9,12 +9,16 @@ import { normalizarManifesto } from "@/lib/extensoes/manifesto";
 import { useFichas } from "@/lib/fichas";
 import { useMissoesMestre } from "@/lib/missoes";
 import { usePersistido } from "@/lib/persistido";
+import { EXEMPLO_COMBATE } from "@/lib/combate/eventosCombate";
+import { nativaLigada } from "@/lib/extensoes/nativas";
+import { useEventosDoCombate } from "../combate/useEventosDoCombate";
 import { useExtensoesContexto } from "../shell/ExtensoesContext";
 import { useMesaAtual } from "../shell/MesaContext";
 import { useExtensaoEmExecucao } from "./PainelExtensao";
 import Sandbox from "./Sandbox";
 
 type Enviar = (msg: unknown) => void;
+const EVENTOS_COMBATE = new Set<string>(Object.keys(EXEMPLO_COMBATE));
 
 /**
  * Automações: extensões que declararam eventos rodam "em segundo plano" (iframe sem tela) enquanto o mestre está com a mesa aberta
@@ -97,6 +101,7 @@ function Automacoes({ ativas }: { ativas: ExtensaoMesa[] }) {
       {ativas.map((e) => (
         <Instancia key={e.id} ext={e} registrar={registrar} />
       ))}
+      {nativaLigada(mesa, "tracking-de-combate") && ativas.some((e) => normalizarManifesto(e.manifesto).eventos.some((ev) => EVENTOS_COMBATE.has(ev))) && <ObservadorCombate mesaId={mesa.id} emitir={emitir} />}
       {ativas
         .filter((e) => normalizarManifesto(e.manifesto).eventos.includes("estado.jogadorSalvou") && (e.estadoAprovado ?? []).includes("doJogador"))
         .map((e) => (
@@ -125,5 +130,11 @@ function ObservadorEstado({ ext, emitir }: { ext: ExtensaoMesa; emitir: (e: Even
     diffEstadoJogadores(antes.current, depois, mesa.jogadores).forEach((e) => emitir(e, ext.id));
     antes.current = depois;
   }, [itens, carregado, mesa.jogadores, emitir, ext.id]);
+  return null;
+}
+
+// Observa o combate (só com o Tracking de combate ligado e alguma extensão que ouve eventos de combate) e os entrega às extensões.
+function ObservadorCombate({ mesaId, emitir }: { mesaId: string; emitir: (e: EventoEmitido, soPara?: string) => void }) {
+  useEventosDoCombate(mesaId, true, (e) => emitir({ evento: e.evento, dados: e.dados, origemExtensao: e.origemExtensao }));
   return null;
 }

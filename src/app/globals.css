@@ -35,6 +35,16 @@
   --t-slow: 500ms;
 }
 
+/* Alto contraste da tela de combate (preferência do próprio navegador). */
+.combate-contraste {
+  --background: #000000; --surface: #000000; --card: #0b0b0b; --card-2: #141414;
+  --foreground: #ffffff; --muted: #e0e0e0; --border: #ffffff;
+  --accent: #ffd400; --accent-hover: #ffe55c; --accent-strong: #e6bd00; --accent-soft: #ffe55c;
+  --gold: #ffd400; --ok: #5dff8a; --warn: #ffb347; --danger: #ff6b6b;
+  background: var(--background); color: var(--foreground);
+}
+.combate-contraste button:focus-visible, .combate-contraste input:focus-visible, .combate-contraste select:focus-visible { outline: 3px solid #ffd400; outline-offset: 2px; }
+
 [data-theme="light"] {
   --background: #faf9fc;
   --surface: #ffffff;

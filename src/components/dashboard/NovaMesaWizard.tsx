@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
+import { ehDnd5e } from "@/lib/dnd5e";
 import { CORES, STATUS_LABEL, criarMesa, type Status } from "@/lib/mesas";
 import { criarSistemaPessoal, excluirSistemaPessoal, useSistemas } from "@/lib/sistemas";
 import Dialog from "../ui/Dialog";
@@ -23,6 +24,8 @@ export default function NovaMesaWizard({ uid, onClose }: { uid: string; onClose:
   const [cor, setCor] = useState(CORES[0]);
   const [status, setStatus] = useState<Status>("planejando");
   const [descricao, setDescricao] = useState("");
+  const [combate, setCombate] = useState(false); // Tracking de combate (opt-in, só D&D 5e)
+  const dnd = ehDnd5e(sistema);
   const [mais, setMais] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
@@ -32,7 +35,7 @@ export default function NovaMesaWizard({ uid, onClose }: { uid: string; onClose:
     setOcupado(true);
     setErro("");
     try {
-      const id = await criarMesa(uid, { nome: nome.trim(), sistema: sistema.trim(), descricao: descricao.trim(), status, cor });
+      const id = await criarMesa(uid, { nome: nome.trim(), sistema: sistema.trim(), descricao: descricao.trim(), status, cor, ...(dnd && combate ? { extensoesNativas: { "tracking-de-combate": { ativa: true, visivelJogadores: true } } } : {}) });
       onClose();
       router.push(`/mesas/${id}`);
     } catch {
@@ -120,6 +123,16 @@ export default function NovaMesaWizard({ uid, onClose }: { uid: string; onClose:
               </button>
             )}
           </div>
+
+          {dnd && (
+            <label className="anim-surgir flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card-2 p-3 text-sm">
+              <input type="checkbox" checked={combate} onChange={(e) => setCombate(e.target.checked)} className="mt-1" />
+              <span>
+                <span className="block font-medium">Tracking de combate (opcional)</span>
+                <span className="block text-xs text-muted">Mapa com tokens, iniciativa e a ficha de cada jogador em modo combate, ao vivo. Desligado por padrão; dá para ligar depois em Extensões.</span>
+              </span>
+            </label>
+          )}
 
           <div className="text-sm">
             Cor

@@ -55,7 +55,7 @@ export default function ShellMesa({ id, children }: { id: string; children: Reac
   const base = `/mesas/${mesa.id}`;
   const { inicio, grupos } = gruposNav(
     base,
-    [...itensNativos(id), ...extensoes.flatMap((e) => {
+    [...itensNativos(id, "mestre", undefined, true, mesa), ...extensoes.flatMap((e) => {
       const enc = encaixeDe(e.manifesto, "sidebar", "mestre");
       return enc ? [{ href: `${base}/extensoes/${e.id}`, rotulo: enc.rotulo || e.titulo, icone: Puzzle, ext: true }] : [];
     }), ...efeitos.recursos.map((r) => ({ href: `${base}/recursos/${r.extId}/${r.id}`, rotulo: r.plural, icone: Layers, ext: true }))],

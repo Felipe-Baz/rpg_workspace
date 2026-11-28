@@ -4,6 +4,8 @@ import type { Acao } from "./acoes.ts";
 import { autorizar, type AlvoLeitura, type Pedido, type Permissao } from "./capacidades.ts";
 import type { PedidoEstado } from "./estado.ts";
 
+import type { AcaoCombate } from "../combate/acoesExtensao.ts";
+
 export const MAX_RESPOSTA = 200_000; // caracteres de JSON por resposta
 const MAX_ITENS = 300;
 
@@ -41,6 +43,14 @@ export const DADOS_EXEMPLO: Record<AlvoLeitura, unknown> = {
       { id: "f3", categoria: "item", nome: "Relicário do abade", texto: "Prata antiga com runas." },
     ],
   },
+  combate: {
+    ativo: true, status: "ativo", rodada: 2, turno: { id: "b1", nome: "Goblin 1" }, grade: { colunas: 20, linhas: 12 },
+    combatentes: [
+      { id: "j1", nome: "Lia, a Arqueira", tipo: "jogador", iniciativa: 17, pos: { col: 2, row: 4 }, condicoes: [], faixa: "ileso", derrotado: false, pv: 24, pvMax: 24, ca: 15 },
+      { id: "b1", nome: "Goblin 1", tipo: "monstro", iniciativa: 12, pos: { col: 15, row: 5 }, condicoes: ["amedrontado"], faixa: "ferido", derrotado: false, pv: 4, pvMax: 7, ca: 15 },
+    ],
+    zonas: [{ id: "z1", nome: "Névoa Obscurecente", forma: "esfera", metros: 6, origem: { col: 8, row: 6 } }],
+  },
   mundo: {
     titulo: "Reinos de Valgreth",
     subtitulo: "Exemplo",
@@ -69,15 +79,22 @@ export type Rolador = (expressao: string) => Promise<Rolagem | null>;
 
 export type Perguntador = (texto: string) => Promise<unknown>;
 
+/** Executa uma ação de combate (só o mestre, com `usar:combate`); ver `lib/combate/agir.ts`. */
+export type AgenteCombate = (acao: AcaoCombate) => Promise<unknown>;
+
 /** Atende `RPG.estado.*` (ler/salvar/listar), com o escopo já validado; ver `atenderEstado` em estado.ts. */
 export type AtendenteEstado = (p: PedidoEstado) => Promise<unknown>;
 
-export async function atender(pedido: Pedido, aprovadas: readonly Permissao[], ler: Leitor, propor?: Proponente, perguntar?: Perguntador, estado?: AtendenteEstado, rolarCom?: Rolador): Promise<unknown> {
+export async function atender(pedido: Pedido, aprovadas: readonly Permissao[], ler: Leitor, propor?: Proponente, perguntar?: Perguntador, estado?: AtendenteEstado, rolarCom?: Rolador, agir?: AgenteCombate): Promise<unknown> {
   const aut = autorizar(aprovadas, pedido);
   if (!aut.ok) throw new Error(aut.erro);
   if (pedido.op === "estado") {
     if (!estado) throw new Error("Esta extensão não pode guardar dados neste contexto.");
     return estado(pedido.args);
+  }
+  if (pedido.op === "combate") {
+    if (!agir) throw new Error("Só o mestre pode agir no combate, e só com um combate em andamento.");
+    return agir(pedido.args.acao);
   }
   if (pedido.op === "perguntar") {
     if (!perguntar) throw new Error("A IA não está disponível neste contexto.");

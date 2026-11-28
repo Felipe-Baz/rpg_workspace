@@ -346,6 +346,113 @@ service cloud.firestore {
         allow read, write: if mestreMesa();
       }
 
+      // ===== Tracking de combate (extensão nativa opt-in; D&D 5e) =====
+      // Só abre com a extensão ligada no documento da mesa (Mesa.extensoesNativas['tracking-de-combate'].ativa) e sistema D&D 5e.
+      // Desligar fecha o acesso, mas os dados ficam guardados.
+      function combateLigado() {
+        let m = get(/databases/$(database)/documents/mesas/$(mesaId)).data;
+        return m.sistema.matches('(?i).*(d *& *d|dnd).*')
+          && m.get('extensoesNativas', {}).get('tracking-de-combate', {}).get('ativa', false) == true;
+      }
+      function combateVisivelJogador() {
+        let m = get(/databases/$(database)/documents/mesas/$(mesaId)).data;
+        return m.get('extensoesNativas', {}).get('tracking-de-combate', {}).get('visivelJogadores', true) != false;
+      }
+      // Monstros personalizados (homebrew do bestiário): somente o mestre, e só com a extensão ligada.
+      match /monstros/{monstroId} {
+        allow read, write: if combateLigado() && mestreMesa();
+      }
+
+      // Encontros preparados (lista de monstros para reuso): somente o mestre, e só com a extensão ligada.
+      match /encontros/{encontroId} {
+        allow read, write: if combateLigado() && mestreMesa();
+      }
+
+      // Macros e gatilhos do mestre (automação do combate): só o mestre, e só com a extensão ligada.
+      match /macros/{macroId} {
+        allow read, write: if combateLigado() && mestreMesa();
+      }
+      match /gatilhos/{gatilhoId} {
+        allow read, write: if combateLigado() && mestreMesa();
+      }
+
+      // Baú do grupo (tesouro compartilhado): todos os membros leem; só o mestre grava. Existe só com a extensão ligada.
+      match /bau/{docId} {
+        allow read: if combateLigado() && (mestreMesa() || (membroMesa() && combateVisivelJogador()));
+        allow write: if combateLigado() && mestreMesa();
+      }
+
+      match /combates/{combateId} {
+        allow read: if combateLigado() && (mestreMesa() || (membroMesa() && combateVisivelJogador()));
+        allow write: if combateLigado() && mestreMesa();
+
+        // Parte pública do combatente. Os ocultos (visivel == false) só o mestre lê: o cliente do jogador consulta visivel == true.
+        // O jogador só move o PRÓPRIO token (muda apenas posição, movimento, economia e efeitos de turno).
+        match /combatentes/{combatenteId} {
+          allow read: if combateLigado() && (mestreMesa()
+            || (membroMesa() && combateVisivelJogador() && resource.data.visivel == true));
+          allow create, delete: if combateLigado() && mestreMesa();
+          allow update: if combateLigado() && (mestreMesa()
+            || (membroMesa() && combateVisivelJogador() && resource.data.get('uid', '') == request.auth.uid
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pos', 'movUsado', 'movExtra', 'economia', 'efeitos'])));
+        }
+
+        // Ataques dos jogadores: o jogador cria o próprio (status "ataque") e só depois de "acertou" envia o dano; o mestre responde.
+        match /propostas/{propostaId} {
+          allow read: if combateLigado() && (mestreMesa()
+            || (membroMesa() && combateVisivelJogador() && resource.data.deUid == request.auth.uid));
+          allow create: if combateLigado() && membroMesa() && combateVisivelJogador()
+            && request.resource.data.deUid == request.auth.uid && request.resource.data.status == 'ataque';
+          allow update: if combateLigado() && (mestreMesa()
+            || (membroMesa() && resource.data.deUid == request.auth.uid && resource.data.status == 'acertou'
+                && request.resource.data.status == 'dano'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dano', 'status'])));
+          allow delete: if combateLigado() && mestreMesa();
+        }
+
+        // Janela de reação: o mestre abre e fecha; o jogador convocado só grava a PRÓPRIA resposta enquanto está aberta.
+        match /reacoes/{reacaoId} {
+          allow read: if combateLigado() && (mestreMesa() || (membroMesa() && combateVisivelJogador()));
+          allow create, delete: if combateLigado() && mestreMesa();
+          allow update: if combateLigado() && (mestreMesa()
+            || (membroMesa() && combateVisivelJogador() && resource.data.status == 'aberta'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['respostas'])
+                && request.resource.data.respostas.diff(resource.data.respostas).affectedKeys().hasOnly([request.auth.uid])
+                && request.resource.data.respostas[request.auth.uid] in ['usou', 'nao']));
+        }
+
+        // Zonas persistentes e efeitos visuais: todos os membros veem; só o mestre cria e muda.
+        match /zonas/{zonaId} {
+          allow read: if combateLigado() && (mestreMesa() || (membroMesa() && combateVisivelJogador()));
+          allow write: if combateLigado() && mestreMesa();
+        }
+        match /efeitos/{efeitoId} {
+          allow read: if combateLigado() && (mestreMesa() || (membroMesa() && combateVisivelJogador()));
+          allow write: if combateLigado() && mestreMesa();
+        }
+
+        // Magias com alvos: o jogador registra a própria conjuração (já rolada); o mestre resolve salvaguardas e aplica.
+        match /conjuracoes/{conjuracaoId} {
+          allow read: if combateLigado() && (mestreMesa()
+            || (membroMesa() && combateVisivelJogador() && resource.data.deUid == request.auth.uid));
+          allow create: if combateLigado() && membroMesa() && combateVisivelJogador()
+            && request.resource.data.deUid == request.auth.uid && request.resource.data.status == 'pendente';
+          allow update, delete: if combateLigado() && mestreMesa();
+        }
+
+        // Log do combate: só o mestre lê e grava (guarda o estado anterior para desfazer). O jogador só registra "oportunidade".
+        match /eventos/{eventoId} {
+          allow read, update, delete: if combateLigado() && mestreMesa();
+          allow create: if combateLigado() && (mestreMesa()
+            || (membroMesa() && combateVisivelJogador() && request.resource.data.tipo == 'oportunidade'));
+        }
+
+        // Números exatos (PV, CA, notas): somente o mestre.
+        match /mestre/{combatenteId} {
+          allow read, write: if combateLigado() && mestreMesa();
+        }
+      }
+
       // Escolhas do mestre sobre extensões nativas (ex.: liberar Marcas de Pacto aos jogadores).
       // Membros leem (para saber o que mostrar); só o mestre grava.
       match /extensoesNativas/{extId} {

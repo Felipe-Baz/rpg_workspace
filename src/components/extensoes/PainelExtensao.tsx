@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { criarAgenteDeCombate } from "@/lib/combate/agir";
 import { criarBroker } from "@/lib/extensoes/broker";
 import { useRolagem } from "../dados/RolagemProvider";
 import { chamarIa } from "@/lib/ia-cliente";
@@ -61,7 +62,17 @@ export function useExtensaoEmExecucao(ext: ExtensaoMesa, mestre: boolean) {
     [papel, escopos, mesa, uid, ext.id, limitador],
   );
   const { rolar } = useRolagem();
-  const aoPedido = useMemo(() => criarBroker({ mesa, papel, uid, aprovadas, propor, perguntar, estado, rolar: (e) => rolar(e, ext.titulo) }), [mesa, papel, uid, aprovadas, propor, perguntar, estado, rolar, ext.titulo]);
+  // agir no combate: só o mestre, e as mensagens da extensão aparecem para ele como aviso
+  const agir = useMemo(() => {
+    if (!mestre) return undefined;
+    const agente = criarAgenteDeCombate({ mesa, extId: ext.id, extTitulo: ext.titulo });
+    return async (acao: Parameters<typeof agente>[0]) => {
+      const r = await agente(acao);
+      if (acao.tipo === "mensagem") toast(`${ext.titulo}: ${acao.texto}`, "info");
+      return r;
+    };
+  }, [mestre, mesa, ext.id, ext.titulo]);
+  const aoPedido = useMemo(() => criarBroker({ mesa, papel, uid, aprovadas, propor, perguntar, estado, rolar: (e) => rolar(e, ext.titulo), agir }), [mesa, papel, uid, aprovadas, propor, perguntar, estado, rolar, ext.titulo, agir]);
   const assinar = useCallback<AssinarEstado>((escopo, jogador, fn) => assinarEstado(estado, escopo, jogador, fn), [estado]);
   const gravaveis = useMemo(() => escoposGravaveis(escopos, papel), [escopos, papel]);
   return { aoPedido, salvar, aprovadas, assinar, gravaveis, eu: mestre ? null : meuJogador(mesa, uid) };

@@ -84,3 +84,26 @@ test("o prompt documenta cada chamada do catálogo e pede as permissões no mani
   assert.match(p.sistema!, /"permissoes"/);
   assert.match(descricaoApi(), /RPG\.rolar/);
 });
+
+import { autorizar as autorizarCombate, validarPedido as validarPedidoCombate } from "./capacidades.ts";
+import { EVENTOS as EVENTOS_CATALOGO, permissaoDoEvento } from "./eventos.ts";
+
+test("combate: RPG.combate.agir exige usar:combate e valida a ação", () => {
+  const ok = validarPedidoCombate({ rpg: "pedido", id: 1, op: "combate", alvo: "agir", args: { acao: { tipo: "dano", combatente: "Goblin 1", valor: 7, tipoDano: "fogo" } } });
+  assert.deepEqual(ok && ok.op === "combate" ? ok.args.acao : null, { tipo: "dano", combatente: "Goblin 1", valor: 7, tipoDano: "fogo" });
+  assert.equal(validarPedidoCombate({ rpg: "pedido", id: 1, op: "combate", alvo: "agir", args: { acao: { tipo: "apagar" } } }), null);
+  assert.equal(validarPedidoCombate({ rpg: "pedido", id: 1, op: "combate", alvo: "outro", args: { acao: { tipo: "mensagem", texto: "oi" } } }), null);
+  assert.equal(autorizarCombate([], ok!).ok, false);
+  assert.equal(autorizarCombate(["ler:combate"], ok!).ok, false); // ler não basta para agir
+  assert.equal(autorizarCombate(["usar:combate"], ok!).ok, true);
+});
+
+test("combate: ler exige ler:combate e todos os eventos do combate exigem a mesma permissão", () => {
+  const ler = validarPedidoCombate({ rpg: "pedido", id: 2, op: "ler", alvo: "combate", args: null });
+  assert.ok(ler);
+  assert.equal(autorizarCombate([], ler!).ok, false);
+  assert.equal(autorizarCombate(["ler:combate"], ler!).ok, true);
+  const deCombate = Object.keys(EVENTOS_CATALOGO).filter((e) => ["combate.", "rodada.", "turno.", "dano.", "cura.", "condicao.", "magia.", "token.", "combatente.", "zona."].some((p) => e.startsWith(p)));
+  assert.ok(deCombate.length >= 13);
+  for (const e of deCombate) assert.equal(permissaoDoEvento(e as keyof typeof EVENTOS_CATALOGO), "ler:combate", e);
+});

@@ -13,6 +13,8 @@ export const SLOTS = {
   "diario.jogador": { rotulo: "Meu diário (jogador)", descricao: "Seção dentro do Meu diário do jogador.", papeis: ["jogador"] },
   "visao-geral": { rotulo: "Visão geral da mesa", descricao: "Cartão na Visão geral do mestre.", papeis: ["mestre"] },
   "sessao.painel": { rotulo: "Sessão ao vivo", descricao: "Painel na tela de Sessão ao vivo do mestre.", papeis: ["mestre"] },
+  "combate.painel": { rotulo: "Combate (mestre)", descricao: "Painel ao lado do mapa na tela de combate do mestre.", papeis: ["mestre"] },
+  "combate.jogador": { rotulo: "Combate (jogador)", descricao: "Painel ao lado do mapa na tela de combate do jogador.", papeis: ["jogador"] },
   "missao.acoes": { rotulo: "Ação dentro de uma missão", descricao: "Botão em cada missão (do mestre) que abre a extensão com o contexto da missão em window.RPG.contexto.", papeis: ["mestre"] },
   "ficha.acoes": { rotulo: "Ação dentro de uma ficha", descricao: "Botão em cada ficha (do mestre) que abre a extensão com o contexto da ficha em window.RPG.contexto.", papeis: ["mestre"] },
   ctrlk: { rotulo: "Busca (Ctrl+K)", descricao: "Comando na busca global que abre a extensão.", papeis: ["mestre", "jogador"] },
@@ -21,7 +23,7 @@ export const SLOTS = {
 export type SlotId = keyof typeof SLOTS;
 export const SLOT_IDS = Object.keys(SLOTS) as SlotId[];
 /** Encaixes que exibem o painel dentro de outra tela (os demais só levam à tela da extensão). */
-export const SLOTS_INLINE: readonly SlotId[] = ["diario.jogador", "visao-geral", "sessao.painel"];
+export const SLOTS_INLINE: readonly SlotId[] = ["diario.jogador", "visao-geral", "sessao.painel", "combate.painel", "combate.jogador"];
 /** Encaixes que abrem a extensão num diálogo com o contexto do item (missão, ficha). */
 export const SLOTS_ACAO: readonly SlotId[] = ["missao.acoes", "ficha.acoes"];
 

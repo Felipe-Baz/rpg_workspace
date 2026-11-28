@@ -3,11 +3,15 @@
 import { ehDnd5e } from "@/lib/dnd5e";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSessaoAtiva } from "@/lib/sessaoAtiva";
-import { BookOpenText, Flag, Lock, Map as MapIcon, Scroll, Skull, Users } from "lucide-react";
+import { BookOpenText, Flag, Lock, Map as MapIcon, Scroll, Skull, Swords, Users } from "lucide-react";
+import { useCombateAtivo } from "@/lib/combate/combates";
+import PrepararCombate from "../combate/PrepararCombate";
+import { nativaElegivel, nativaLigada } from "@/lib/extensoes/nativas";
+import { toast } from "../ui/Toasts";
 import { confirmar } from "../ui/Dialogos";
-import { atualizarMesa, uid, useSegredos } from "@/lib/mesas";
+import { atualizarMesa, definirNativaMesa, uid, useSegredos } from "@/lib/mesas";
 import { usePersistido } from "@/lib/persistido";
 import Cronometro from "../sessao/Cronometro";
 import Iniciativa from "../sessao/Iniciativa";
@@ -32,6 +36,14 @@ export default function SessaoAoVivo() {
   const [notas, setNotas] = usePersistido<string>(`notas-sessao:${mesa.id}`, "");
   const { segredos, atualizar: atualizarSegredos } = useSegredos(mesa.id, true);
   const { iniciar, encerrar: encerrarSessao } = useSessaoAtiva(mesa.id);
+  // Tracking de combate (extensão opt-in): o botão leva os jogadores para a tela de combate.
+  const comCombate = nativaLigada(mesa, "tracking-de-combate");
+  const { combate: combateAtivo } = useCombateAtivo(mesa.id, true, comCombate);
+  const [preparando, setPreparando] = useState(false);
+  function iniciarCombate() {
+    if (combateAtivo) router.push(`${base}/combate`);
+    else setPreparando(true);
+  }
   // Abrir a tela inicia a sessão; ela segue aberta ao navegar até o mestre encerrar ou fechar o site.
   useEffect(() => { iniciar(); }, [iniciar]);
 
@@ -64,6 +76,7 @@ export default function SessaoAoVivo() {
 
   return (
     <>
+      {preparando && <PrepararCombate mesa={mesa} aoFechar={() => setPreparando(false)} aoCriado={() => { setPreparando(false); router.push(`${base}/combate`); }} />}
       <Titulo
         titulo="Sessão ao vivo"
         texto="Tudo o que você precisa durante o jogo, num só lugar. Iniciativa, cronômetro e notas ficam salvos neste navegador."
@@ -76,7 +89,21 @@ export default function SessaoAoVivo() {
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0 space-y-4">
           <Painel titulo="Iniciativa e combate">
-            <Iniciativa mesaId={mesa.id} opcoes={mesa.opcoesRegras} aoVivo={ehDnd5e(mesa.sistema)} jogadores={mesa.jogadores.map((j) => ({ nome: j.personagem || j.nome, uid: j.uid })).filter((j) => j.nome)} />
+            {!comCombate && nativaElegivel(mesa, "tracking-de-combate") && (
+              <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card-2 p-3 text-sm">
+                <p className="min-w-0 flex-1"><strong>Tracking de combate</strong> (extensão): mapa com tokens, iniciativa e a ficha em modo combate para todos os jogadores. Está desligado nesta mesa.</p>
+                <button onClick={() => { definirNativaMesa(mesa, "tracking-de-combate", { ativa: true, visivelJogadores: true }); toast("Tracking de combate ligado nesta mesa."); }} className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-semibold text-white hover:bg-accent-strong"><Swords size={15} /> Ligar</button>
+              </div>
+            )}
+            {comCombate && (
+              <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-gold/40 bg-gold/10 p-3 text-sm">
+                <p className="min-w-0 flex-1"><strong>Tracking de combate</strong> ligado: a iniciativa, o mapa e os turnos ficam na tela de combate.</p>
+                <button onClick={iniciarCombate} className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-semibold text-white hover:bg-accent-strong"><Swords size={15} /> {combateAtivo ? "Abrir combate" : "Iniciar combate"}</button>
+              </div>
+            )}
+            {!comCombate && (
+              <Iniciativa mesaId={mesa.id} opcoes={mesa.opcoesRegras} aoVivo={ehDnd5e(mesa.sistema)} jogadores={mesa.jogadores.map((j) => ({ nome: j.personagem || j.nome, uid: j.uid })).filter((j) => j.nome)} />
+            )}
           </Painel>
           <Painel titulo="Pedir teste"><PedirTeste /></Painel>
           <Painel titulo="Notas rápidas">

@@ -5,7 +5,7 @@ import { useRef } from "react";
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Database, Download, Eye, EyeOff, Pencil, Plus, Power, Puzzle, Trash2, TriangleAlert, Upload } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { arquivarExtensao, definirAtiva, definirVisibilidadeNativa, excluirDaBiblioteca, publicarNaMesa, reordenarExtensoes, salvarNaBiblioteca, useBiblioteca, useExtensoesMesa, useNativasMesa } from "@/lib/extensoes/dados";
-import { nativasDaMesa } from "@/lib/extensoes/nativas";
+import { NATIVAS, nativaElegivel, nativasDaMesa } from "@/lib/extensoes/nativas";
 import { textoConsentimento } from "@/lib/extensoes/capacidades";
 import { combinarEfeitos, resumoEfeitos } from "@/lib/extensoes/efeitos";
 import { normalizarManifesto } from "@/lib/extensoes/manifesto";
@@ -13,7 +13,7 @@ import { MAX_PACOTE, criarPacote, lerPacote, nomeDoArquivo } from "@/lib/extenso
 import { PERMISSOES } from "@/lib/extensoes/capacidades";
 import { EVENTOS } from "@/lib/extensoes/eventos";
 import { ESCOPOS } from "@/lib/extensoes/estado";
-import { uid as novoId } from "@/lib/mesas";
+import { definirNativaMesa, uid as novoId } from "@/lib/mesas";
 import { useMesaAtual } from "../shell/MesaContext";
 import { confirmar } from "../ui/Dialogos";
 import { ListaSkeleton } from "../ui/Skeleton";
@@ -132,7 +132,35 @@ export default function ListaExtensoes() {
             </div>
           );
         })}
-        {naMesa.length === 0 && nativasDaMesa(mesa.id).length === 0 ? (
+        {NATIVAS.filter((n) => n.sistemas && nativaElegivel(mesa, n.id)).map((n) => {
+          const est = mesa.extensoesNativas?.[n.id];
+          const ligada = est?.ativa === true;
+          const liberada = est?.visivelJogadores !== false;
+          return (
+            <div key={n.id} className={`mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-ext/40 bg-card p-4 ${ligada ? "" : "opacity-80"}`}>
+              <Link href={ligada ? `${base}/${n.rota}` : base + "/extensoes"} className="elevar flex min-w-0 flex-1 items-center gap-3 rounded-lg">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ext/15 text-ext"><Puzzle size={18} /></span>
+                <span className="min-w-0 flex-1"><span className="block truncate font-medium">{n.titulo}</span><span className="flex items-center gap-1 text-xs text-muted">Extensão nativa · D&D 5e · {ligada ? (liberada ? <><Eye size={12} /> ligada, visível aos jogadores</> : <><EyeOff size={12} /> ligada, só você</>) : "desligada"}</span></span>
+              </Link>
+              {ligada && (
+                <button onClick={() => definirNativaMesa(mesa, n.id, { ativa: true, visivelJogadores: !liberada })} aria-pressed={liberada} className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:border-accent-hover">
+                  {liberada ? <EyeOff size={15} /> : <Eye size={15} />} {liberada ? "Ocultar dos jogadores" : "Liberar para jogadores"}
+                </button>
+              )}
+              <button
+                onClick={async () => {
+                  if (ligada && !(await confirmar({ titulo: `Desligar ${n.titulo}`, texto: "Ela some das telas, mas os dados do combate são preservados. Ao religar, tudo volta.", confirmar: "Desligar" }))) return;
+                  definirNativaMesa(mesa, n.id, { ativa: !ligada, visivelJogadores: liberada });
+                }}
+                aria-pressed={ligada}
+                className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${ligada ? "border border-border hover:border-danger" : "bg-accent text-white hover:bg-accent-strong"}`}
+              >
+                <Power size={15} /> {ligada ? "Desligar" : "Ligar nesta mesa"}
+              </button>
+            </div>
+          );
+        })}
+        {naMesa.length === 0 && nativasDaMesa(mesa.id).length === 0 && !NATIVAS.some((n) => n.sistemas && nativaElegivel(mesa, n.id)) ? (
           <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted">Nenhuma extensão instalada nesta mesa ainda. Crie uma nova ou use uma da sua biblioteca.</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
