@@ -2,9 +2,9 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { alcanceDoCombatente, movimentoRestante } from "@/lib/combate/alcance";
-import { ROTULO_EFEITO, ameacasAoSair, recarregar, reinicioDoTurno } from "@/lib/regras/dnd5e/acoes";
+import { ECONOMIA_NOVA, ROTULO_EFEITO, ameacasAoSair, recarregar, reinicioDoTurno } from "@/lib/regras/dnd5e/acoes";
 import { deslocamentoEmMetros, METROS_POR_CELULA, cabeNaGrade, celulasOcupadas, chave, pegada, tamanhoEmCelulas, type RegraDiagonal } from "@/lib/regras/dnd5e/grade";
-import { ChevronLeft, ChevronRight, Dices, EyeOff, Flag, Play, Plus, Skull, Swords, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Dices, EyeOff, Flag, Play, Plus, MoreVertical, Settings2, Skull, Swords, Trash2, X } from "lucide-react";
 import { atualizarEstadoDaFicha } from "@/lib/fichaPersonagem";
 import { adicionarCombatente, registrarEvento, atualizarCombate, atualizarCombatente, atualizarSegredo, moverToken, removerCombatente, useCombateAtivo } from "@/lib/combate/combates";
 import PrepararCombate from "../combate/PrepararCombate";
@@ -14,7 +14,7 @@ import { CONDICOES } from "@/lib/regras/dnd5e/combate";
 import { alternarCondicaoDoMestre, curaDoMestre, danoDoMestre } from "@/lib/regras/dnd5e/grupo";
 import { iniciativaDoMonstro, pvDoMonstro, type Monstro } from "@/lib/regras/dnd5e/monstros";
 import { curaSimples, danoSimples, faixaDeSaude, ordenarIniciativa, primeiroTurno, proximoTurno, turnoAnterior } from "@/lib/regras/dnd5e/turno";
-import LayoutCombate, { Cartao } from "../combate/LayoutCombate";
+import LayoutCombate, { Cartao, Recolhivel } from "../combate/LayoutCombate";
 import MapaCombate from "../combate/MapaCombate";
 import OrdemIniciativa from "../combate/OrdemIniciativa";
 import FichaDoMonstroCombate from "../combate/FichaDoMonstroCombate";
@@ -28,12 +28,13 @@ import { ATALHOS_MESTRE, descreverMapa } from "@/lib/combate/acessibilidade";
 import BauDoGrupo from "../combate/BauDoGrupo";
 import Slot from "../shell/Slot";
 import EncerrarCombate from "../combate/EncerrarCombate";
+import { CLASSE_ATIVA, ROTULO_GRAVIDADE, gravidadeDaCondicao, iconeDaCondicao } from "../combate/condicoesUi";
 import { usePrefsCombate } from "../combate/prefs";
 import { useEfeitosVisuais } from "../combate/useEfeitosVisuais";
 import { celulasDaArea } from "@/lib/regras/dnd5e/area";
 import { criarZona, useCombatesEncerrados, useReacoes, useZonas } from "@/lib/combate/combates";
 import { JanelaReacaoMestre } from "../combate/JanelaReacao";
-import PropostasMestre from "../combate/PropostasMestre";
+import PropostasMestre, { RegistroCombate } from "../combate/PropostasMestre";
 import { useAplicador, type Aplicador } from "../combate/useAplicador";
 import { useMonstros } from "../combate/useMonstros";
 import BuscaMonstros from "../combate/BuscaMonstros";
@@ -48,6 +49,8 @@ const Aviso = ({ children }: { children: React.ReactNode }) => (
 );
 const botao = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:border-accent-hover disabled:opacity-50";
 const botaoPrimario = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent-strong disabled:opacity-50";
+/** Condições mais usadas em mesa; as demais ficam atrás de "ver todas" (as ativas aparecem sempre). */
+const CONDICOES_COMUNS = ["caido", "envenenado", "atordoado", "agarrado", "incapacitado", "invisivel"];
 const d20 = () => 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 20);
 const erro = (m: string) => () => toast(m, "erro");
 
@@ -195,7 +198,11 @@ export default function TelaCombateMestre() {
       }
     }
     const custo = c.id === turnoAtual ? alcance?.get(chave(pos)) : undefined;
-    moverToken(mesa.id, cid, c.id, pos, custo !== undefined ? (c.movUsado ?? 0) + custo * METROS_POR_CELULA : undefined).catch(erro("Não foi possível mover o token."));
+    const antes = c.pos;
+    const movAntes = c.movUsado ?? 0;
+    moverToken(mesa.id, cid, c.id, pos, custo !== undefined ? movAntes + custo * METROS_POR_CELULA : undefined)
+      .then(() => { if (antes) toast(`${c.nome} movido.`, "info", { rotulo: "Desfazer", aoClicar: () => { moverToken(mesa.id, cid, c.id, antes, custo !== undefined ? movAntes : undefined).catch(erro("Não foi possível desfazer.")); } }); })
+      .catch(erro("Não foi possível mover o token."));
   }
   const encerrar = () => setEncerrando(true);
 
@@ -222,11 +229,19 @@ export default function TelaCombateMestre() {
                   <button className={botaoPrimario} onClick={() => passar(false)}>Próximo turno <ChevronRight size={15} /></button>
                 </>
               )}
+              <button className={botao} onClick={() => { prefs.setAvancado(!prefs.avancado); prefs.setDicaAvancado(true); }} aria-pressed={prefs.avancado} title="Mostra automações, zonas, replay e configurações da mesa"><Settings2 size={15} /> Modo avançado</button>
               <button className={botao} onClick={encerrar}><Flag size={15} /> Encerrar</button>
             </span>
           </div>
         }
         mapa={
+          <>
+          {!prefs.avancado && !prefs.dicaAvancado && (
+            <p role="note" className="mb-2 flex items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs">
+              <span className="flex-1">Dica: ative o <strong>Modo avançado</strong> quando quiser macros, gatilhos, zonas, replay e configurações da mesa.</span>
+              <button className="text-muted hover:text-foreground" onClick={() => prefs.setDicaAvancado(true)} aria-label="Dispensar dica"><X size={14} /></button>
+            </p>
+          )}
           <MapaCombate
             imagem={combate.mapa?.imagem}
             grade={combate.grade}
@@ -251,12 +266,17 @@ export default function TelaCombateMestre() {
             ferramentas={
               <>
                 <button type="button" onClick={() => setPintando(!pintando)} aria-pressed={pintando} className={`rounded-md border px-2.5 py-1.5 ${pintando ? "border-warn bg-warn/15 text-warn" : "border-border hover:border-accent-hover"}`}>Terreno difícil</button>
+              </>
+            }
+            maisFerramentas={
+              <>
                 <select value={regra} onChange={(e) => atualizarCombate(mesa.id, cid, { regra: e.target.value as RegraDiagonal }).catch(erro("Falha ao gravar."))} aria-label="Regra de diagonais" className="rounded-md border border-border bg-background px-2 py-1.5">
                   <option value="livro">Diagonais: regra do livro</option><option value="5-10-5">Diagonais: 5-10-5</option><option value="euclidiana">Diagonais: reais</option>
                 </select>
               </>
             }
           />
+          </>
         }
         ficha={sel ? <DetalheCombatente key={sel.id} mesaId={mesa.id} cid={cid} combate={combate} combatentes={combatentes} aplicador={aplicador} c={sel} segredo={segredos[sel.id]} info={sel.uid ? infos[sel.uid] : undefined} aoRemover={() => setSelecionado(null)} /> : <Cartao titulo="Combatente"><p className="text-sm text-muted">Toque num token ou na lista para ver PV, condições e ações dele.</p></Cartao>}
         acoes={
@@ -283,13 +303,17 @@ export default function TelaCombateMestre() {
             <JanelaReacaoMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} reacoes={reacoes} />
             <PropostasMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} aplicador={aplicador} />
             <ConjuracoesMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} aplicador={aplicador} infos={infos} porId={porId} />
-            <BauDoGrupo mesaId={mesa.id} habilitado jogadores={mesa.jogadores.filter((j) => j.uid).map((j) => ({ uid: j.uid!, nome: j.personagem || j.nome }))} />
+            <RegistroCombate mesaId={mesa.id} combate={combate} aplicador={aplicador} />
+            <BauDoGrupo mesaId={mesa.id} habilitado ocultarSeVazio jogadores={mesa.jogadores.filter((j) => j.uid).map((j) => ({ uid: j.uid!, nome: j.personagem || j.nome }))} />
             <Slot nome="combate.painel" />
+            {/* sempre montado: gatilhos, trilha e zonas continuam valendo com o modo avançado desligado; só o painel some */}
+            <div hidden={!prefs.avancado} className="space-y-3">
             <Cartao titulo="Replay" acao={<button className={botao} aria-pressed={verReplay} onClick={() => setVerReplay((v) => !v)}>{verReplay ? "Fechar" : "Abrir"}</button>}>
               {verReplay ? <ReplayCombate mesaId={mesa.id} cid={cid} titulo="Replay deste combate" /> : <p className="text-sm text-muted">Linha do tempo navegável do que já aconteceu e resumo para exportar.</p>}
             </Cartao>
             <AutomacaoMestre mesa={mesa} combate={combate} combatentes={combatentes} segredos={segredos} aplicador={aplicador} selecionadoId={selecionado} porId={porId} monstros={bestiario} />
-            <ZonasMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} zonas={zonas} infos={infos} aplicador={aplicador} aoPreparar={(m) => { setModeloZona(m); setOrigemZona(null); toast("Passe o cursor no mapa e toque para posicionar a zona.", "info"); }} />
+            </div>
+            <ZonasMestre ocultarLista={!prefs.avancado} mesaId={mesa.id} combate={combate} combatentes={combatentes} zonas={zonas} infos={infos} aplicador={aplicador} aoPreparar={(m) => { setModeloZona(m); setOrigemZona(null); toast("Passe o cursor no mapa e toque para posicionar a zona.", "info"); }} />
           </>
         }
       />
@@ -367,6 +391,7 @@ function DetalheCombatente({ mesaId, cid, combate, combatentes, aplicador, c, se
   const [valor, setValor] = useState("");
   const [livre, setLivre] = useState("");
   const [anotacao, setAnotacao] = useState("");
+  const [todasCondicoes, setTodasCondicoes] = useState(false);
   const jogador = !!c.uid;
   const linha = info?.linha;
   const pv = jogador ? linha?.pv : segredo?.pvAtual;
@@ -410,28 +435,69 @@ function DetalheCombatente({ mesaId, cid, combate, combatentes, aplicador, c, se
 
   const mudar = (patch: Partial<Combatente>) => atualizarCombatente(mesaId, cid, c.id, patch).catch(erro("Falha ao gravar."));
 
+  const naVez = combate.turnoId === c.id;
+  const economia = c.economia ?? ECONOMIA_NOVA;
+  const alternarEconomia = (k: "acao" | "bonus" | "reacao") => mudar({ economia: { ...economia, [k]: !economia[k] } });
+  const visiveis = CONDICOES.filter((k) => todasCondicoes || CONDICOES_COMUNS.includes(k.id) || condicoes.includes(k.id));
+  const proprias = condicoes.filter((x) => !CONDICOES.some((k) => k.id === x));
+  const chip = (id: string, nome: string, resumo?: string) => {
+    const g = gravidadeDaCondicao(id);
+    const Icone = iconeDaCondicao(id);
+    const ativa = condicoes.includes(id);
+    return (
+      <button key={id} onClick={() => alternarCondicao(id)} aria-pressed={ativa} title={resumo ?? "Condição personalizada: toque para remover"} className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs ${ativa ? CLASSE_ATIVA[g] : "border-border text-muted hover:text-foreground"}`}>
+        <Icone size={12} aria-hidden /> {nome}{g === "propria" ? " ×" : ""}
+      </button>
+    );
+  };
+
   return (
     <>
-      <Cartao titulo={c.nome} acao={<button onClick={remover} aria-label="Remover do combate" className="text-muted hover:text-danger"><Trash2 size={15} /></button>}>
+      <div className={`min-w-0 rounded-2xl border bg-card p-3 sm:p-4 ${naVez ? "border-gold ring-1 ring-gold" : "border-border"}`}>
+        {/* Cabeçalho: nome, "vez" e menu de ações raras */}
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
+            <span className="truncate">{c.nome}</span>
+            {naVez && <span className="shrink-0 rounded-full bg-gold px-2 py-0.5 text-[10px] font-bold tracking-normal text-background">NA VEZ</span>}
+            {c.derrotado && <span className="shrink-0 rounded-full border border-danger/50 px-2 py-0.5 text-[10px] tracking-normal text-danger">derrotado</span>}
+            {!c.visivel && <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[10px] tracking-normal text-muted">oculto</span>}
+          </h2>
+          <details className="relative">
+            <summary aria-label="Mais ações do combatente" className="cursor-pointer list-none rounded-md border border-border p-1 text-muted hover:text-foreground"><MoreVertical size={15} /></summary>
+            <div className="absolute right-0 z-10 mt-1 flex w-52 flex-col gap-1 rounded-xl border border-border bg-card p-2 text-sm shadow-2xl">
+              <button className={botao} aria-pressed={!c.visivel} onClick={() => mudar({ visivel: !c.visivel })}><EyeOff size={14} /> {c.visivel ? "Ocultar dos jogadores" : "Revelar aos jogadores"}</button>
+              <button className={botao} aria-pressed={c.derrotado} onClick={() => mudar({ derrotado: !c.derrotado })}><Skull size={14} /> {c.derrotado ? "Reerguer" : "Marcar derrotado"}</button>
+              <button className={botao} aria-pressed={c.surpreso} onClick={() => mudar({ surpreso: !c.surpreso })}>{c.surpreso ? "Não está surpreso" : "Surpreso"}</button>
+              <button className={`${botao} border-danger/50 text-danger`} onClick={remover}><Trash2 size={14} /> Remover do combate</button>
+            </div>
+          </details>
+        </div>
+
+        {/* Zona 1: status vital */}
         <div className="grid grid-cols-3 gap-2 text-center">
           <div className="rounded-xl border border-border bg-card-2 px-2 py-2"><p className="text-[10px] uppercase text-muted">PV</p><p className="font-display text-xl">{pv ?? "–"}<span className="text-sm text-muted">/{pvMax ?? "–"}</span></p></div>
           <div className="rounded-xl border border-border bg-card-2 px-2 py-2"><p className="text-[10px] uppercase text-muted">CA</p><p className="font-display text-xl">{(jogador ? linha?.ca : segredo?.ca) ?? "–"}</p></div>
           <div className="rounded-xl border border-border bg-card-2 px-2 py-2"><p className="text-[10px] uppercase text-muted">Iniciativa</p><p className="font-display text-xl">{c.iniciativa ?? "–"}</p></div>
         </div>
-        {(c.economia || c.efeitos?.length) && (
-          <p className="mt-3 flex flex-wrap gap-1.5 text-xs">
-            {(["acao", "bonus", "reacao"] as const).map((k) => <span key={k} className={`rounded-full border px-2 py-0.5 ${c.economia?.[k] ? "border-border text-muted line-through" : "border-ok/50 text-ok"}`}>{k === "acao" ? "Ação" : k === "bonus" ? "Bônus" : "Reação"}</span>)}
-            {(c.efeitos ?? []).map((e) => <span key={e} className="rounded-full border border-accent/50 px-2 py-0.5 text-accent-soft">{ROTULO_EFEITO[e] ?? e}</span>)}
-            {c.movUsado ? <span className="rounded-full border border-border px-2 py-0.5 text-muted">andou {String(c.movUsado).replace(".", ",")} m</span> : null}
-          </p>
-        )}
         <div className="mt-3 flex items-center gap-2">
           <input type="number" min={0} inputMode="numeric" value={valor} onChange={(e) => setValor(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") dano(false); }} aria-label="Valor de dano ou cura" placeholder="Valor" className={`${campo} w-24`} />
           <button className={`${botao} border-danger/50 text-danger`} disabled={!n || (jogador && !info)} onClick={() => dano(false)}>Dano</button>
           <button className={`${botao} border-ok/50 text-ok`} disabled={!n || (jogador && !info)} onClick={() => dano(true)}>Cura</button>
         </div>
         {jogador && <p className="mt-2 text-xs text-muted">Aplicado na ficha do jogador, com resistências e PV temporários do livro.</p>}
-      </Cartao>
+
+        {/* Zona 3: ações da vez (toque para marcar como gasta) */}
+        <div className="mt-4 border-t border-border pt-3">
+          <p className="mb-1.5 text-[10px] uppercase tracking-wider text-muted">Ações da vez</p>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {(["acao", "bonus", "reacao"] as const).map((k) => (
+              <button key={k} onClick={() => alternarEconomia(k)} aria-pressed={economia[k]} title={economia[k] ? "Gasta: toque para devolver" : "Disponível: toque para marcar como gasta"} className={`rounded-full border px-2.5 py-0.5 ${economia[k] ? "border-border text-muted line-through" : "border-ok/50 text-ok"}`}>{k === "acao" ? "Ação" : k === "bonus" ? "Bônus" : "Reação"}</button>
+            ))}
+            {(c.efeitos ?? []).map((e) => <span key={e} className="rounded-full border border-accent/50 px-2 py-0.5 text-accent-soft">{ROTULO_EFEITO[e] ?? e}</span>)}
+            {c.movUsado ? <span className="rounded-full border border-border px-2 py-0.5 text-muted">andou {String(c.movUsado).replace(".", ",")} m</span> : null}
+          </div>
+        </div>
+      </div>
 
       {c.monstroId && (
         <details className="rounded-2xl border border-border bg-card p-3" open>
@@ -440,38 +506,39 @@ function DetalheCombatente({ mesaId, cid, combate, combatentes, aplicador, c, se
         </details>
       )}
 
+      {/* Zona 2: condições, agrupadas por gravidade */}
       <Cartao titulo="Condições">
-        <form className="mb-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); const t = livre.trim().toLowerCase(); if (t) { void alternarCondicao(t); setLivre(""); } }}>
-          <input value={livre} onChange={(e) => setLivre(e.target.value)} placeholder="Condição própria (ex.: abençoado pelo deus-sol)" aria-label="Condição personalizada" className={campo} />
-          <button className={botao}>Aplicar</button>
-        </form>
-        <div className="flex flex-wrap gap-1.5">
-          {condicoes.filter((x) => !CONDICOES.some((k) => k.id === x)).map((x) => (
-            <button key={x} onClick={() => alternarCondicao(x)} aria-pressed title="Condição personalizada: toque para remover" className="rounded-full border border-warn bg-warn/15 px-2.5 py-0.5 text-xs text-warn">{x} ×</button>
-          ))}
-          {CONDICOES.map((k) => (
-            <button key={k.id} onClick={() => alternarCondicao(k.id)} aria-pressed={condicoes.includes(k.id)} title={k.resumo} className={`rounded-full border px-2.5 py-0.5 text-xs ${condicoes.includes(k.id) ? "border-warn bg-warn/15 text-warn" : "border-border text-muted hover:text-foreground"}`}>{k.nome}</button>
-          ))}
+        <div className="space-y-2">
+          {proprias.length > 0 && <div className="flex flex-wrap gap-1.5">{proprias.map((x) => chip(x, x))}</div>}
+          {(["grave", "media", "leve"] as const).map((g) => {
+            const lista = visiveis.filter((k) => gravidadeDaCondicao(k.id) === g);
+            return lista.length ? (
+              <div key={g}>
+                <p className="mb-1 text-[10px] uppercase tracking-wider text-muted">{ROTULO_GRAVIDADE[g]}</p>
+                <div className="flex flex-wrap gap-1.5">{lista.map((k) => chip(k.id, k.nome, k.resumo))}</div>
+              </div>
+            ) : null;
+          })}
+          <button onClick={() => setTodasCondicoes((v) => !v)} aria-expanded={todasCondicoes} className="rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs text-muted hover:text-foreground">{todasCondicoes ? "mostrar menos" : "ver todas as condições"}</button>
         </div>
+        <details className="mt-3 rounded-lg border border-border p-2">
+          <summary className="cursor-pointer text-xs text-muted">Condição própria</summary>
+          <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); const t = livre.trim().toLowerCase(); if (t) { void alternarCondicao(t); setLivre(""); } }}>
+            <input value={livre} onChange={(e) => setLivre(e.target.value)} placeholder="Ex.: abençoado pelo deus-sol" aria-label="Condição personalizada" className={campo} />
+            <button className={botao}>Aplicar</button>
+          </form>
+        </details>
       </Cartao>
 
-      <Cartao titulo="Registro livre">
+      <Recolhivel titulo="Anotações">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); const t = anotacao.trim(); if (!t) return; registrarEvento(mesaId, cid, { rodada: combate.rodada, tipo: "info", alvoId: c.id, texto: `${c.nome}: ${t}` }).then(() => setAnotacao("")).catch(erro("Não foi possível anotar.")); }}>
           <input value={anotacao} onChange={(e) => setAnotacao(e.target.value)} placeholder="Anotar no registro (ação livre, regra da casa…)" aria-label="Anotação no registro" className={campo} />
           <button className={botao}>Anotar</button>
         </form>
-      </Cartao>
-
-      <Cartao titulo="Controle">
-        <div className="flex flex-wrap gap-2">
-          <button className={botao} aria-pressed={!c.visivel} onClick={() => mudar({ visivel: !c.visivel })}><EyeOff size={14} /> {c.visivel ? "Ocultar dos jogadores" : "Revelar aos jogadores"}</button>
-          <button className={botao} aria-pressed={c.derrotado} onClick={() => mudar({ derrotado: !c.derrotado })}><Skull size={14} /> {c.derrotado ? "Reerguer" : "Marcar derrotado"}</button>
-          <button className={botao} aria-pressed={c.surpreso} onClick={() => mudar({ surpreso: !c.surpreso })}>{c.surpreso ? "Não está surpreso" : "Surpreso"}</button>
-        </div>
         {!jogador && segredo && (
           <textarea defaultValue={segredo.notas} onBlur={(e) => { if (e.target.value !== segredo.notas) atualizarSegredo(mesaId, cid, c.id, { notas: e.target.value }).catch(erro("Falha ao gravar.")); }} rows={3} placeholder="Notas do mestre (jogadores não veem)" aria-label="Notas do mestre" className={`${campo} mt-3`} />
         )}
-      </Cartao>
+      </Recolhivel>
     </>
   );
 }

@@ -33,6 +33,7 @@ type Props = { mesa: Mesa; combate: Combate; combatentes: Combatente[]; segredos
  * "quando X, então Y" por formulário (sem código) e modelos (exportar e importar macros, gatilhos e encontros em JSON).
  */
 export default function AutomacaoMestre(p: Props) {
+  const [aba, setAba] = useState<"macros" | "gatilhos" | "config">("macros");
   const macros = useMacros(p.mesa.id, true);
   const gatilhos = useGatilhos(p.mesa.id, true);
   const casa = regrasDaCasa(p.combate.casa);
@@ -136,22 +137,20 @@ export default function AutomacaoMestre(p: Props) {
     } catch (e) { erro(e); }
   }
 
+  const ABAS: { id: "macros" | "gatilhos" | "config"; rotulo: string }[] = [
+    { id: "macros", rotulo: `Macros (${macros.length})` },
+    { id: "gatilhos", rotulo: `Gatilhos (${gatilhos.length})` },
+    { id: "config", rotulo: "Configurações da mesa" },
+  ];
   return (
-    <>
-      <Cartao titulo="Regras da casa">
-        <div className="space-y-2 text-sm">
-          <label className="flex items-start gap-2"><input type="checkbox" checked={casa.criticoMaximo} onChange={(e) => atualizarCombate(p.mesa.id, p.combate.id, { casa: { ...p.combate.casa, criticoMaximo: e.target.checked } }).catch(erro)} className="mt-1" /><span>Crítico: dados de dano no máximo <span className="text-xs text-muted">e rola de novo (em vez de dobrar os dados)</span></span></label>
-          <label className="flex items-start gap-2"><input type="checkbox" checked={casa.salvaguardaNaturais} onChange={(e) => atualizarCombate(p.mesa.id, p.combate.id, { casa: { ...p.combate.casa, salvaguardaNaturais: e.target.checked } }).catch(erro)} className="mt-1" /><span>Salvaguarda: 20 natural sempre passa, 1 natural sempre falha</span></label>
-          <label className="flex items-center gap-2">Monstro a 0 PV:
-            <select value={casa.monstroAZero} onChange={(e) => atualizarCombate(p.mesa.id, p.combate.id, { casa: { ...p.combate.casa, monstroAZero: e.target.value as "derrotado" | "ocultar" } }).catch(erro)} aria-label="Monstro a 0 PV" className={`${campo} w-auto`}>
-              <option value="derrotado">fica no mapa, derrotado</option><option value="ocultar">some do mapa</option>
-            </select>
-          </label>
-          <p className="text-xs text-muted">Diagonais ficam na barra do mapa. Valem só para este combate.</p>
-        </div>
-      </Cartao>
-
-      <Cartao titulo={`Macros (${macros.length})`}>
+    <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-gold">Automação</h2>
+      <div role="tablist" aria-label="Automação" className="mb-3 flex flex-wrap gap-1 rounded-xl border border-border bg-card-2 p-1">
+        {ABAS.map((a) => (
+          <button key={a.id} role="tab" aria-selected={aba === a.id} onClick={() => setAba(a.id)} className={`rounded-lg px-2.5 py-1 text-xs ${aba === a.id ? "bg-accent text-white" : "text-muted hover:text-foreground"}`}>{a.rotulo}</button>
+        ))}
+      </div>
+      <div className={aba === "macros" ? "space-y-3" : "hidden"}>
         {macros.length === 0 ? <p className="text-sm text-muted">Macros são sequências de ações (dano em área com salvaguarda, condição, zona, mensagem) que você dispara com um clique, com parâmetros como dano e CD.</p> : (
           <ul className="space-y-2">
             {macros.map((m) => (
@@ -186,9 +185,9 @@ export default function AutomacaoMestre(p: Props) {
           {gravandoDesde !== null && <span role="status" className="text-xs text-danger">Gravando… aplique dano, cura ou condições; o mesmo efeito em vários alvos vira um passo só.</span>}
         </div>
         <NovaMacro key={editMacro?.id ?? "nova"} inicial={editMacro} aoCancelar={() => setEditMacro(null)} aoSalvar={(m) => salvarMacro(p.mesa.id, m).then(() => { toast(editMacro ? "Macro atualizada." : "Macro salva."); setEditMacro(null); }).catch(erro)} limite={!editMacro && macros.length >= MAX_MACROS} />
-      </Cartao>
+      </div>
 
-      <Cartao titulo={`Gatilhos (${gatilhos.length})`}>
+      <div className={aba === "gatilhos" ? "space-y-3" : "hidden"}>
         {gatilhos.length === 0 ? <p className="text-sm text-muted">Gatilhos fazem algo sozinhos quando algo acontece: “quando o chefe cair abaixo de 50%, chamar 4 goblins”. Sem código.</p> : (
           <ul className="space-y-1.5">
             {gatilhos.map((g) => (
@@ -203,6 +202,21 @@ export default function AutomacaoMestre(p: Props) {
           </ul>
         )}
         <NovoGatilho key={editGatilho?.id ?? "novo"} inicial={editGatilho} aoCancelar={() => setEditGatilho(null)} macros={macros} monstros={p.monstros} aoSalvar={(g) => salvarGatilho(p.mesa.id, g).then(() => { toast(editGatilho ? "Gatilho atualizado." : "Gatilho salvo."); setEditGatilho(null); }).catch(erro)} limite={!editGatilho && gatilhos.length >= MAX_GATILHOS} />
+      </div>
+
+      <div className={aba === "config" ? "space-y-3" : "hidden"}>
+       <div className="space-y-3">
+      <Cartao titulo="Regras da casa">
+        <div className="space-y-2 text-sm">
+          <label className="flex items-start gap-2"><input type="checkbox" checked={casa.criticoMaximo} onChange={(e) => atualizarCombate(p.mesa.id, p.combate.id, { casa: { ...p.combate.casa, criticoMaximo: e.target.checked } }).catch(erro)} className="mt-1" /><span>Crítico: dados de dano no máximo <span className="text-xs text-muted">e rola de novo (em vez de dobrar os dados)</span></span></label>
+          <label className="flex items-start gap-2"><input type="checkbox" checked={casa.salvaguardaNaturais} onChange={(e) => atualizarCombate(p.mesa.id, p.combate.id, { casa: { ...p.combate.casa, salvaguardaNaturais: e.target.checked } }).catch(erro)} className="mt-1" /><span>Salvaguarda: 20 natural sempre passa, 1 natural sempre falha</span></label>
+          <label className="flex items-center gap-2">Monstro a 0 PV:
+            <select value={casa.monstroAZero} onChange={(e) => atualizarCombate(p.mesa.id, p.combate.id, { casa: { ...p.combate.casa, monstroAZero: e.target.value as "derrotado" | "ocultar" } }).catch(erro)} aria-label="Monstro a 0 PV" className={`${campo} w-auto`}>
+              <option value="derrotado">fica no mapa, derrotado</option><option value="ocultar">some do mapa</option>
+            </select>
+          </label>
+          <p className="text-xs text-muted">Diagonais ficam na barra do mapa. Valem só para este combate.</p>
+        </div>
       </Cartao>
 
       <TrilhaMestre key={`trilha-${p.combate.id}`} mesaId={p.mesa.id} combate={p.combate} combatentes={p.combatentes} />
@@ -216,7 +230,9 @@ export default function AutomacaoMestre(p: Props) {
           <input ref={arquivo} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { void importar(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
       </Cartao>
-    </>
+       </div>
+      </div>
+    </div>
   );
 }
 

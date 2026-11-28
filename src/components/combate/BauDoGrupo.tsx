@@ -13,11 +13,11 @@ const botao = "inline-flex items-center gap-1 rounded-md border border-border px
  * Baú do grupo: o tesouro compartilhado que o mestre guarda ao encerrar combates. Todos veem; só o mestre entrega
  * (item a um personagem, moedas divididas entre os personagens).
  */
-export default function BauDoGrupo({ mesaId, habilitado, jogadores }: { mesaId: string; habilitado: boolean; /** Quem recebe (só o mestre passa). */ jogadores?: { uid: string; nome: string }[] }) {
+export default function BauDoGrupo({ mesaId, habilitado, jogadores, ocultarSeVazio }: { mesaId: string; habilitado: boolean; /** Quem recebe (só o mestre passa). */ jogadores?: { uid: string; nome: string }[]; /** Não mostra o cartão enquanto o baú está vazio. */ ocultarSeVazio?: boolean }) {
   const bau = useBau(mesaId, habilitado);
   const [destino, setDestino] = useState<Record<string, string>>({});
   const vazio = !temMoedas(bau.moedas) && bau.itens.length === 0;
-  if (vazio && !jogadores) return null;
+  if (vazio && (!jogadores || ocultarSeVazio)) return null;
 
   async function entregarItem(itemId: string) {
     const uid = destino[itemId] ?? jogadores?.[0]?.uid;

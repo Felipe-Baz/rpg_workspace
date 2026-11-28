@@ -47,7 +47,18 @@ export default function LayoutCombate({ status, mapa, ficha, acoes, ordem, abaIn
   );
 }
 
-export const Cartao = ({ titulo, children, acao }: { titulo: string; children: React.ReactNode; acao?: React.ReactNode }) => (
+/** Cartão que começa fechado (use `abertoInicial` quando há conteúdo): evita ocupar espaço com blocos vazios. */
+export function Recolhivel({ titulo, abertoInicial = false, children }: { titulo: string; abertoInicial?: boolean; children: React.ReactNode }) {
+  const [aberto, setAberto] = useState(abertoInicial);
+  return (
+    <details open={aberto} onToggle={(e) => setAberto(e.currentTarget.open)} className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4">
+      <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.2em] text-gold">{titulo}</summary>
+      <div className="mt-2">{children}</div>
+    </details>
+  );
+}
+
+export const Cartao =({ titulo, children, acao }: { titulo: string; children: React.ReactNode; acao?: React.ReactNode }) => (
   <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4">
     <div className="mb-2 flex items-center justify-between gap-2">
       <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">{titulo}</h2>

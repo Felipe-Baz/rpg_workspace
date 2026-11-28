@@ -83,6 +83,8 @@ export default function EncerrarCombate({ mesa, combate, combatentes, zonas, por
   const [limparCondicoes, setLimparCondicoes] = useState(false);
   const [salvarNota, setSalvarNota] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  // 1 = resumo e confirmação rápida; 2 = recompensas (opcional)
+  const [etapa, setEtapa] = useState<1 | 2>(1);
 
   async function concluir(comRecompensas: boolean) {
     setOcupado(true);
@@ -134,9 +136,9 @@ export default function EncerrarCombate({ mesa, combate, combatentes, zonas, por
   const resumoAtual = resumirCombate({ rodadas: combate.rodada, derrotados: derrotados.map((c) => c.nome), eventos, xp: xpTotal });
 
   return (
-    <Dialog titulo="Encerrar combate" onClose={aoFechar} largura="max-w-3xl">
+    <Dialog titulo={etapa === 1 ? "Encerrar combate" : "Recompensas do combate"} onClose={aoFechar} largura="max-w-3xl">
       <div className="space-y-5 text-sm">
-        <section className="space-y-1.5">
+        {etapa === 1 && <section className="space-y-1.5">
           <h3 className={titulo}>Resumo</h3>
           <p>{resumoAtual.rodadas} rodada(s) · dano causado <strong>{resumoAtual.danoCausado}</strong> · dano sofrido <strong>{resumoAtual.danoSofrido}</strong></p>
           {monstrosDerrotados.length === 0 ? <p className="text-xs text-muted">Nenhum inimigo marcado como derrotado.</p> : (
@@ -144,8 +146,9 @@ export default function EncerrarCombate({ mesa, combate, combatentes, zonas, por
               {monstrosDerrotados.map(({ c, m }) => <li key={c.id} className="rounded-full border border-border px-2.5 py-0.5">{c.nome}{m ? ` · ND ${m.nd} · ${m.xp} XP` : " · sem XP (fora do bestiário)"}</li>)}
             </ul>
           )}
-        </section>
+        </section>}
 
+        {etapa === 2 && <>
         <section className="space-y-2">
           <h3 className={titulo}>XP</h3>
           <p>Derrotados: <strong>{xpDosDerrotados}</strong> XP{" "}
@@ -222,19 +225,29 @@ export default function EncerrarCombate({ mesa, combate, combatentes, zonas, por
           </div>
           <p className="text-xs text-muted">Os sorteios usam as tabelas de tesouro por ND (individual e monte, só moedas); gemas, obras de arte e itens mágicos dos montes você acrescenta acima.</p>
         </section>
+        </>}
 
-        <section className="space-y-1.5">
+        {etapa === 1 && <section className="space-y-2">
           <h3 className={titulo}>Ao encerrar</h3>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={limparZonas} onChange={(e) => setLimparZonas(e.target.checked)} /> Remover as zonas do mapa ({zonas.length})</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={limparCondicoes} onChange={(e) => setLimparCondicoes(e.target.checked)} /> Limpar condições e concentração dos jogadores</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={salvarNota} onChange={(e) => setSalvarNota(e.target.checked)} /> Guardar o resumo nas notas rápidas da sessão</label>
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={limparZonas} onChange={(e) => setLimparZonas(e.target.checked)} /><span>Remover as zonas do mapa ({zonas.length})<span className="block text-xs text-muted">Névoa, fogo e outras áreas deixam de aparecer. Recomendado.</span></span></label>
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={limparCondicoes} onChange={(e) => setLimparCondicoes(e.target.checked)} /><span>Limpar condições e concentração dos jogadores<span className="block text-xs text-muted">Altera as fichas. Deixe desligado se alguma condição deve durar além do combate.</span></span></label>
+          <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={salvarNota} onChange={(e) => setSalvarNota(e.target.checked)} /><span>Guardar o resumo nas notas rápidas da sessão<span className="block text-xs text-muted">Rodadas, dano e derrotados ficam anotados para o próximo encontro. Recomendado.</span></span></label>
           <p className="text-xs text-muted">Depois do combate, considere um descanso curto (dados de vida) ou longo.</p>
-        </section>
+        </section>}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
-          <button onClick={aoFechar} className="rounded-lg px-4 py-2 text-muted hover:text-foreground">Voltar ao combate</button>
-          <button onClick={() => concluir(false)} disabled={ocupado} className={botao}>Encerrar sem recompensas</button>
-          <button onClick={() => concluir(true)} disabled={ocupado} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white hover:bg-accent-strong disabled:opacity-60"><Flag size={15} /> {ocupado ? "Encerrando…" : "Entregar e encerrar"}</button>
+          {etapa === 1 ? (
+            <>
+              <button onClick={aoFechar} className="rounded-lg px-4 py-2 text-muted hover:text-foreground">Voltar ao combate</button>
+              <button onClick={() => setEtapa(2)} disabled={ocupado} className={botao}>Adicionar recompensas</button>
+              <button onClick={() => concluir(false)} disabled={ocupado} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white hover:bg-accent-strong disabled:opacity-60"><Flag size={15} /> {ocupado ? "Encerrando…" : "Encerrar"}</button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => setEtapa(1)} disabled={ocupado} className="rounded-lg px-4 py-2 text-muted hover:text-foreground">Voltar ao resumo</button>
+              <button onClick={() => concluir(true)} disabled={ocupado} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white hover:bg-accent-strong disabled:opacity-60"><Flag size={15} /> {ocupado ? "Encerrando…" : "Entregar e encerrar"}</button>
+            </>
+          )}
         </div>
       </div>
     </Dialog>

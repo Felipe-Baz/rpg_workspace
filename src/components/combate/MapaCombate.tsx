@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Minus, Plus, Ruler } from "lucide-react";
+import { Minus, MoreHorizontal, Plus, Ruler } from "lucide-react";
 import type { Combatente, Efeito, GradeCombate, Posicao, TipoCombatente, Zona } from "@/lib/combate/tipos";
 import { type Atalho } from "@/lib/combate/acessibilidade";
 import { urlImagemValida } from "@/lib/combate/trilha";
@@ -21,7 +21,7 @@ const celula = (k: string) => { const [col, row] = k.split(",").map(Number); ret
  */
 export default function MapaCombate({
   imagem, grade, combatentes, turnoId, selecionadoId, meuUid, aoSelecionar, podeMover, aoMover,
-  terreno, alcance, regra = "livro", metrosPorCelula = METROS_POR_CELULA, pintando, aoAlternarTerreno, ferramentas, fixo, mira, zonas, efeitos, seguirPara, ocultarDerrotados, descricao, atalhos,
+  terreno, alcance, regra = "livro", metrosPorCelula = METROS_POR_CELULA, pintando, aoAlternarTerreno, ferramentas, maisFerramentas, fixo, mira, zonas, efeitos, seguirPara, ocultarDerrotados, descricao, atalhos,
 }: {
   /** Descrição textual do mapa para leitores de tela (quem está onde, zonas, terreno). */
   descricao?: string;
@@ -48,6 +48,8 @@ export default function MapaCombate({
   aoAlternarTerreno?: (c: Posicao) => void;
   /** Botões extras da barra (ferramentas do mestre). */
   ferramentas?: React.ReactNode;
+  /** Controles extras do mestre dentro de "Mais opções" (ex.: regra de diagonais). */
+  maisFerramentas?: React.ReactNode;
   /** Visualização sem interação (pré-visualização da calibração). */
   fixo?: boolean;
   /** Regra da casa: monstros derrotados somem do mapa (jogadores continuam à vista). */
@@ -65,6 +67,7 @@ export default function MapaCombate({
   const [hover, setHover] = useState<Posicao | null>(null);
   const [verDescricao, setVerDescricao] = useState(false);
   const [verAtalhos, setVerAtalhos] = useState(false);
+  const [mais, setMais] = useState(false);
   // régua livre: dois pontos quaisquer do mapa (o 1º toque fixa A, o 2º fixa B, o 3º recomeça)
   const [reguaOn, setReguaOn] = useState(false);
   const [reguaA, setReguaA] = useState<Posicao | null>(null);
@@ -147,6 +150,13 @@ export default function MapaCombate({
           <span className="w-10 text-center text-muted">{Math.round(zoom * 100)}%</span>
           <button type="button" onClick={() => setZoom((z) => Math.min(3, +(z + 0.5).toFixed(1)))} disabled={zoom >= 3} aria-label="Aumentar o zoom" className="rounded-md border border-border p-1.5 hover:border-accent-hover disabled:opacity-40"><Plus size={14} /></button>
           {ferramentas}
+          <button type="button" onClick={() => setMais((v) => !v)} aria-expanded={mais} title="Mais opções do mapa" className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 ${mais ? "border-accent text-accent-soft" : "border-border text-muted"}`}><MoreHorizontal size={14} /> Mais opções</button>
+          <span className="ml-auto text-muted" aria-live="polite">{medida}</span>
+        </div>
+      )}
+      {!fixo && mais && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-2 text-xs">
+          {maisFerramentas}
           <button type="button" onClick={() => prefs.setSeguir(!prefs.seguir)} aria-pressed={prefs.seguir} title="A câmera acompanha o token da vez (útil com zoom)" className={`rounded-md border px-2 py-1.5 ${prefs.seguir ? "border-accent text-accent-soft" : "border-border text-muted"}`}>Seguir a vez</button>
           <button type="button" onClick={() => prefs.setSom(!prefs.som)} aria-pressed={prefs.som} title="Sons dos efeitos" className={`rounded-md border px-2 py-1.5 ${prefs.som ? "border-accent text-accent-soft" : "border-border text-muted"}`}>Som</button>
           <button type="button" onClick={() => prefs.setReduzido(!prefs.reduzidoManual)} aria-pressed={prefs.reduzido} title="Efeitos reduzidos: só marcadores, sem animação" className={`rounded-md border px-2 py-1.5 ${prefs.reduzido ? "border-accent text-accent-soft" : "border-border text-muted"}`}>Efeitos reduzidos</button>
@@ -155,7 +165,6 @@ export default function MapaCombate({
           <button type="button" onClick={() => { setReguaOn((v) => !v); setReguaA(null); setReguaB(null); }} aria-pressed={reguaOn} title="Régua livre: toque em dois pontos do mapa" className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 ${reguaOn ? "border-accent text-accent-soft" : "border-border text-muted"}`}><Ruler size={13} /> Régua</button>
           {descricao && <button type="button" onClick={() => setVerDescricao((v) => !v)} aria-pressed={verDescricao} title="Descrição do mapa em texto" className={`rounded-md border px-2 py-1.5 ${verDescricao ? "border-accent text-accent-soft" : "border-border text-muted"}`}>Descrever mapa</button>}
           {atalhos && <button type="button" onClick={() => setVerAtalhos((v) => !v)} aria-pressed={verAtalhos} title="Atalhos de teclado" className={`rounded-md border px-2 py-1.5 ${verAtalhos ? "border-accent text-accent-soft" : "border-border text-muted"}`}>Atalhos</button>}
-          <span className="ml-auto text-muted" aria-live="polite">{medida}</span>
         </div>
       )}
       {!fixo && verDescricao && descricao && <p role="region" aria-label="Descrição do mapa" className="mb-2 rounded-lg border border-border bg-card p-2 text-xs leading-relaxed">{descricao}</p>}
@@ -255,10 +264,11 @@ const CamadaTokens = memo(function CamadaTokens({ combatentes, turnoId, selecion
         style={{ left: `${c.pos!.col * largCel}%`, top: `${c.pos!.row * altCel}%`, width: `${largCel * t}%`, height: `${altCel * t}%`, opacity: c.visivel ? 1 : 0.5, touchAction: !fixo && aoComecarArrasto && moveis.has(c.id) ? "none" : undefined }}
       >
         <span
-          className={`flex h-full w-full items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md sm:text-xs ${emTurno ? "ring-2 ring-gold ring-offset-1 ring-offset-background" : ""} ${c.id === selecionadoId ? "outline outline-2 outline-foreground" : ""} ${c.derrotado ? "grayscale" : ""}`}
+          className={`flex h-full w-full items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md sm:text-xs ${emTurno ? "cmb-vez ring-2 ring-gold ring-offset-1 ring-offset-background" : ""} ${c.id === selecionadoId ? "outline outline-2 outline-foreground" : ""} ${c.derrotado ? "grayscale" : ""}`}
           style={{ background: COR[c.tipo], boxShadow: meu ? "0 0 0 2px var(--gold)" : undefined }}
         >
           {c.derrotado ? "✕" : iniciais(c.nome)}
+          {emTurno && !c.derrotado && <span aria-hidden className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-gold drop-shadow">▼</span>}
         </span>
       </button>
     );
@@ -273,7 +283,9 @@ const CSS_EFEITOS = `
 @keyframes cmb-voar { from { left: var(--x0); top: var(--y0) } to { left: var(--x1); top: var(--y1) } }
 @keyframes cmb-tremor { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-4px) } 40% { transform: translateX(4px) } 60% { transform: translateX(-3px) } 80% { transform: translateX(3px) } }
 .cmb-tremor { animation: cmb-tremor .45s ease-in-out }
-@media (prefers-reduced-motion: reduce) { .cmb-tremor, .cmb-efeito { animation: none !important } }
+@keyframes cmb-vez { 0%,100% { box-shadow: 0 0 0 0 rgba(212,175,55,.6) } 50% { box-shadow: 0 0 0 6px rgba(212,175,55,0) } }
+.cmb-vez { animation: cmb-vez 1.8s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { .cmb-tremor, .cmb-efeito, .cmb-vez { animation: none !important } }
 `;
 
 /** Um efeito visual. Em modo reduzido vira só um marcador parado (sem animação). */

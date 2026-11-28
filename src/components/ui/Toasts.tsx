@@ -6,7 +6,7 @@ import { Check, Info, TriangleAlert } from "lucide-react";
 
 // Avisos rápidos e não bloqueantes. Uso: toast("Código copiado") ou toast("Falhou", "erro").
 type Tipo = "ok" | "info" | "erro";
-type Acao = { rotulo: string; href: string };
+type Acao = { rotulo: string; href: string } | { rotulo: string; aoClicar: () => void };
 type Item = { id: number; texto: string; tipo: Tipo; acao?: Acao };
 
 let seq = 0;
@@ -33,7 +33,8 @@ export function ToastHost() {
         <div key={t.id} className="anim-surgir pointer-events-auto flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm shadow-2xl">
           {t.tipo === "ok" ? <Check size={16} className="text-ok" /> : t.tipo === "erro" ? <TriangleAlert size={16} className="text-danger" /> : <Info size={16} className="text-accent-hover" />}
           {t.texto}
-          {t.acao && <Link href={t.acao.href} onClick={() => setItens((l) => l.filter((x) => x.id !== t.id))} className="ml-1 font-medium text-accent-hover underline">{t.acao.rotulo}</Link>}
+          {t.acao && "href" in t.acao && <Link href={t.acao.href} onClick={() => setItens((l) => l.filter((x) => x.id !== t.id))} className="ml-1 font-medium text-accent-hover underline">{t.acao.rotulo}</Link>}
+          {t.acao && "aoClicar" in t.acao && <button type="button" onClick={() => { const a = t.acao; if (a && "aoClicar" in a) a.aoClicar(); setItens((l) => l.filter((x) => x.id !== t.id)); }} className="ml-1 font-medium text-accent-hover underline">{t.acao.rotulo}</button>}
         </div>
       ))}
     </div>

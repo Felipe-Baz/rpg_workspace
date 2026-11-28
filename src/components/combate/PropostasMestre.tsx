@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Check, Undo2, X } from "lucide-react";
+import { AlertTriangle, Check, Droplet, HeartPulse, Info, Swords, Undo2, X } from "lucide-react";
 import { atualizarProposta, emitirEfeito, registrarEvento, useEventos, usePropostas } from "@/lib/combate/combates";
-import type { Combate, Combatente, Proposta } from "@/lib/combate/tipos";
+import type { Combate, Combatente, Evento, Proposta } from "@/lib/combate/tipos";
 import { resolverAtaque } from "@/lib/regras/dnd5e/acoes";
 import { toast } from "../ui/Toasts";
 import type { Aplicador } from "./useAplicador";
@@ -101,22 +101,37 @@ export default function PropostasMestre({ mesaId, combate, combatentes, aplicado
           </ul>
         </Cartao>
       )}
-
-      <Cartao titulo="Registro">
-        {eventos.length === 0 ? <p className="text-sm text-muted">Nada aconteceu ainda.</p> : (
-          <ul className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
-            {eventos.map((e) => (
-              <li key={e.id} className={`flex items-start gap-2 text-xs ${e.desfeito ? "text-muted line-through" : ""}`}>
-                <span className="mt-0.5 shrink-0 rounded bg-border px-1 text-[10px] text-muted">R{e.rodada}</span>
-                <span className="min-w-0 flex-1">{e.texto}</span>
-                {e.antes && !e.desfeito && (
-                  <button onClick={() => aplicador.desfazer(e).catch(() => toast("Não foi possível desfazer.", "erro"))} aria-label="Desfazer" title="Desfazer" className="shrink-0 text-muted hover:text-foreground"><Undo2 size={13} /></button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Cartao>
     </>
+  );
+}
+
+const COR_EVENTO: Record<Evento["tipo"], string> = { ataque: "text-foreground", dano: "text-danger", cura: "text-ok", condicao: "text-warn", oportunidade: "text-warn", info: "text-muted" };
+const ICONE_EVENTO: Record<Evento["tipo"], typeof Swords> = { ataque: Swords, dano: Droplet, cura: HeartPulse, condicao: AlertTriangle, oportunidade: AlertTriangle, info: Info };
+
+/** Registro do combate como feed compacto de ações (mais recente em cima, com divisória por rodada) e desfazer em dano/cura. */
+export function RegistroCombate({ mesaId, combate, aplicador }: { mesaId: string; combate: Combate; aplicador: Aplicador }) {
+  const eventos = useEventos(mesaId, combate.id, true);
+  return (
+    <Cartao titulo="Registro">
+      {eventos.length === 0 ? <p className="text-sm text-muted">Nada aconteceu ainda. Ataques, dano, cura e condições aparecem aqui.</p> : (
+        <ul aria-live="polite" className="max-h-72 space-y-0.5 overflow-y-auto pr-1">
+          {eventos.map((e, i) => {
+            const Icone = ICONE_EVENTO[e.tipo];
+            return (
+              <li key={e.id}>
+                {(i === 0 || eventos[i - 1].rodada !== e.rodada) && <p className="mb-0.5 mt-1.5 flex items-center gap-2 text-[10px] uppercase tracking-wider text-muted"><span>Rodada {e.rodada}</span><span className="h-px flex-1 bg-border" /></p>}
+                <div className={`flex items-start gap-1.5 rounded px-1 py-0.5 text-xs hover:bg-card-2 ${e.desfeito ? "text-muted line-through" : COR_EVENTO[e.tipo]}`}>
+                  <Icone size={12} className="mt-0.5 shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1">{e.texto}</span>
+                  {e.antes && !e.desfeito && (
+                    <button onClick={() => aplicador.desfazer(e).catch(() => toast("Não foi possível desfazer.", "erro"))} aria-label="Desfazer" title="Desfazer" className="shrink-0 text-muted hover:text-foreground"><Undo2 size={13} /></button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Cartao>
   );
 }

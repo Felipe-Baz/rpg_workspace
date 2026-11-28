@@ -67,36 +67,36 @@ Da análise da tela atual (preparar combate → combate ativo → encerrar comba
 ## 4. Plano de ação em fases
 
 ### Fase 0 — Quick wins (baixo esforço, alto impacto)
-- [ ] Colapsar por padrão qualquer bloco vazio (Macros, Gatilhos, Zonas no mapa, Baú do grupo quando vazio).
-- [ ] Criar o painel único "Configurações da mesa" (ícone de engrenagem) e mover para ele Trilha sonora, Efeito personalizado, Modelos e Regras da casa, conforme a matriz da seção 3.
-- [ ] Reduzir a barra de ferramentas do mapa a: Zoom, Terreno difícil, e um botão "⋯ Mais opções" agrupando Diagonais/Som/Efeitos/Música/Alto contraste/Régua/Atalhos.
-- [ ] Mover token: mostrar toast "Token movido — desfazer" (dano/cura já tem desfazer; estender o mesmo padrão ao movimento). Confirmação prévia só para movimentos longos, se o teste de usabilidade mostrar erro frequente.
-- [ ] No card do combatente, exibir só 5–6 condições mais comuns (Caído, Envenenado, Atordoado, Agarrado, Incapacitado, Invisível) com link "ver todas as condições".
+- [x] Colapsar por padrão qualquer bloco vazio (Macros, Gatilhos, Zonas no mapa, Baú do grupo quando vazio).
+- [x] Criar o painel único "Configurações da mesa" (ícone de engrenagem) e mover para ele Trilha sonora, Efeito personalizado, Modelos e Regras da casa, conforme a matriz da seção 3.
+- [x] Reduzir a barra de ferramentas do mapa a: Zoom, Terreno difícil, e um botão "⋯ Mais opções" agrupando Diagonais/Som/Efeitos/Música/Alto contraste/Régua/Atalhos.
+- [x] Mover token: mostrar toast "Token movido — desfazer" (dano/cura já tem desfazer; estender o mesmo padrão ao movimento). Confirmação prévia só para movimentos longos, se o teste de usabilidade mostrar erro frequente.
+- [x] No card do combatente, exibir só 5–6 condições mais comuns (Caído, Envenenado, Atordoado, Agarrado, Incapacitado, Invisível) com link "ver todas as condições".
 
 **Entrega estimada:** 3–5 dias de UI, sem mudança de modelo de dados.
 
 ### Fase 1 — Modo iniciante vs. avançado
-- [ ] Toggle global "Modo avançado", persistido por navegador no início (mesmo mecanismo de `prefs.ts`); persistência por mestre/mesa fica como evolução opcional.
-- [ ] Modo iniciante e avançado seguem a matriz da seção 3 (não redefinir listas aqui).
-- [ ] Onboarding inline na primeira vez: tooltip "Ative o Modo avançado quando quiser automações e efeitos" em vez de exibir tudo de cara.
+- [x] Toggle global "Modo avançado", persistido por navegador no início (mesmo mecanismo de `prefs.ts`); persistência por mestre/mesa fica como evolução opcional.
+- [x] Modo iniciante e avançado seguem a matriz da seção 3 (não redefinir listas aqui).
+- [x] Onboarding inline na primeira vez: tooltip "Ative o Modo avançado quando quiser automações e efeitos" em vez de exibir tudo de cara.
 - [ ] Garantir que o modo iniciante nunca esconda algo que o jogador precisa ver (visão do jogador não muda; o toggle afeta só a tela do mestre).
 
 **Entrega estimada:** 3–5 dias.
 
 ### Fase 2 — Redesenho do card do combatente
-- [ ] Reorganizar em 3 zonas claras: **Status vital** (PV/CA/Iniciativa, dano/cura), **Condições** (chips com cor e ícone, agrupadas por gravidade), **Ações da vez** (Ação/Bônus/Reação como stepper, não só tags).
-- [ ] Mover "Ocultar dos jogadores", "Marcar derrotado" e "Surpreso" para um menu de contexto (⋮) no cabeçalho do card, não como botões permanentes.
-- [ ] Reforçar o indicador "é a vez dele" (hoje `VEZ`) com borda/ícone no card **e** destaque no token do mapa.
+- [x] Reorganizar em 3 zonas claras: **Status vital** (PV/CA/Iniciativa, dano/cura), **Condições** (chips com cor e ícone, agrupadas por gravidade), **Ações da vez** (Ação/Bônus/Reação como stepper, não só tags).
+- [x] Mover "Ocultar dos jogadores", "Marcar derrotado" e "Surpreso" para um menu de contexto (⋮) no cabeçalho do card, não como botões permanentes.
+- [x] Reforçar o indicador "é a vez dele" (hoje `VEZ`) com borda/ícone no card **e** destaque no token do mapa.
 
 ### Fase 3 — Redesenho da coluna lateral
-- [ ] Ordem por frequência: 1) Ordem de iniciativa, 2) Registro, 3) Baú do grupo (quando houver itens), 4) resto em acordeão fechado (modo avançado).
-- [ ] Transformar "Registro" em feed compacto tipo chat de ações ("Rato atacou Teste: -4 PV"), no padrão de Roll20/Foundry.
-- [ ] Converter Macros/Gatilhos em aba "Automação" (só modo avançado), com empty state orientado ("Crie sua primeira macro: dano em área com salvaguarda").
+- [x] Ordem por frequência: 1) Ordem de iniciativa, 2) Registro, 3) Baú do grupo (quando houver itens), 4) resto em acordeão fechado (modo avançado).
+- [x] Transformar "Registro" em feed compacto tipo chat de ações ("Rato atacou Teste: -4 PV"), no padrão de Roll20/Foundry.
+- [x] Converter Macros/Gatilhos em aba "Automação" (só modo avançado), com empty state orientado ("Crie sua primeira macro: dano em área com salvaguarda").
 
 ### Fase 4 — Redesenho do fluxo de preparar/encerrar combate
-- [ ] Preparar combate: destacar no topo da lista os monstros de ND compatível com o grupo (hoje mistura ND 0 a 17), com badge de dificuldade por monstro adicionado. Reaproveitar o cálculo de encontro já existente em `src/lib/regras/dnd5e/encontro.ts`.
-- [ ] Encerrar combate em 2 passos: **(1) Resumo e confirmação rápida** (rodadas, dano, botão "Encerrar"); **(2) Recompensas** (XP, tesouro, itens) como etapa opcional ("Adicionar recompensas"). Encerrar sem recompensas não pode perder dados do combate (resumo continua disponível).
-- [ ] Checkboxes de limpeza (zonas, condições, resumo nas notas) com padrões sensatos e explicação de 1 linha cada.
+- [x] Preparar combate: destacar no topo da lista os monstros de ND compatível com o grupo (hoje mistura ND 0 a 17), com badge de dificuldade por monstro adicionado. Reaproveitar o cálculo de encontro já existente em `src/lib/regras/dnd5e/encontro.ts`.
+- [x] Encerrar combate em 2 passos: **(1) Resumo e confirmação rápida** (rodadas, dano, botão "Encerrar"); **(2) Recompensas** (XP, tesouro, itens) como etapa opcional ("Adicionar recompensas"). Encerrar sem recompensas não pode perder dados do combate (resumo continua disponível).
+- [x] Checkboxes de limpeza (zonas, condições, resumo nas notas) com padrões sensatos e explicação de 1 linha cada.
 
 ### Fase 5 — Polish visual (paridade estética com VTTs de mercado)
 - [ ] Unificar tipografia e densidade entre todos os cartões.

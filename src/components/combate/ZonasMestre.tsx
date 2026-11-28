@@ -9,7 +9,7 @@ import { rolar } from "@/lib/dados";
 import { danoPorSalvaguarda } from "@/lib/regras/dnd5e/magiaCombate";
 import { toast } from "../ui/Toasts";
 import { campo } from "../telas/Titulo";
-import { Cartao } from "./LayoutCombate";
+import { Cartao, Recolhivel } from "./LayoutCombate";
 import type { InfoJogador } from "./SincronizaJogador";
 import type { Aplicador } from "./useAplicador";
 
@@ -31,7 +31,9 @@ type Disparo = { chave: string; zonaId: string; combatenteId: string; quando: "e
  * quem ENTRA numa zona ou COMEÇA o turno dentro dela e avisa com um clique para aplicar (ou aplica sozinho se a zona estiver
  * em "auto"), e permite criar zonas à mão. O desenho no mapa e o terreno difícil vêm de `useZonas` na tela.
  */
-export default function ZonasMestre({ mesaId, combate, combatentes, zonas, infos, aplicador, aoPreparar }: {
+export default function ZonasMestre({ mesaId, combate, combatentes, zonas, infos, aplicador, aoPreparar, ocultarLista }: {
+  /** Esconde a lista e o criador de zonas (modo iniciante); os efeitos pendentes continuam aparecendo. */
+  ocultarLista?: boolean;
   mesaId: string;
   combate: Combate;
   combatentes: Combatente[];
@@ -171,7 +173,8 @@ export default function ZonasMestre({ mesaId, combate, combatentes, zonas, infos
         </Cartao>
       )}
 
-      <Cartao titulo={`Zonas no mapa (${zonas.length})`}>
+      <div hidden={ocultarLista}>
+      <Recolhivel titulo={`Zonas no mapa (${zonas.length})`} abertoInicial={zonas.length > 0}>
         {zonas.length === 0 ? <p className="text-sm text-muted">Nenhuma zona. Magias como Névoa Obscurecente e Muralha de Fogo criam uma ao serem conjuradas; ou crie uma abaixo.</p> : (
           <ul className="space-y-1.5">
             {zonas.map((z) => (
@@ -209,7 +212,8 @@ export default function ZonasMestre({ mesaId, combate, combatentes, zonas, infos
             <button className="col-span-2 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:bg-accent-strong">Escolher o lugar no mapa</button>
           </form>
         </details>
-      </Cartao>
+      </Recolhivel>
+      </div>
     </>
   );
 }

@@ -19,7 +19,7 @@ import { iniciativaDoMonstro, pvDoMonstro, type Monstro } from "@/lib/regras/dnd
 import Dialog from "../ui/Dialog";
 import { toast } from "../ui/Toasts";
 import { campo } from "../telas/Titulo";
-import BuscaMonstros from "./BuscaMonstros";
+import BuscaMonstros, { EtiquetaDificuldade, dificuldadeSozinho } from "./BuscaMonstros";
 import MapaCombate from "./MapaCombate";
 import { useMonstros } from "./useMonstros";
 
@@ -90,7 +90,8 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
   // dificuldade: só os monstros do bestiário têm XP conhecido
   const xps = entradas.flatMap((e) => { const m = e.monstroId ? porId.get(e.monstroId) : undefined; return m ? Array<number>(e.qtd).fill(m.xp) : []; });
   const semXp = entradas.filter((e) => !e.monstroId).reduce((s, e) => s + e.qtd, 0);
-  const avaliacao = avaliarEncontro(xps, participantes.map((j) => niveis[j.uid!] ?? 1));
+  const niveisDoGrupo = participantes.map((j) => niveis[j.uid!] ?? 1);
+  const avaliacao = avaliarEncontro(xps, niveisDoGrupo);
 
   function adicionarMonstro(m: Monstro) {
     setEntradas((l) => {
@@ -201,7 +202,7 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
           <h3 className={titulo}>Inimigos e NPCs</h3>
           <details className="rounded-xl border border-border p-3" open>
             <summary className="cursor-pointer text-sm font-medium">Bestiário (Manual dos Monstros)</summary>
-            <div className="mt-3"><BuscaMonstros lista={bestiario} carregado={bestiarioOk} aoEscolher={adicionarMonstro} acaoRotulo="Adicionar" /></div>
+            <div className="mt-3"><BuscaMonstros lista={bestiario} carregado={bestiarioOk} aoEscolher={adicionarMonstro} acaoRotulo="Adicionar" niveis={niveisDoGrupo} /></div>
           </details>
           <select value="" onChange={(e) => { if (e.target.value) adicionarFicha(e.target.value === MANUAL ? "" : e.target.value); }} aria-label="Adicionar das fichas ou avulso" className={campo}>
             <option value="">+ Das minhas fichas ou avulso…</option>
@@ -222,7 +223,7 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
                       </select>
                       <input type="number" min={1} max={20} value={e.qtd} onChange={(x) => editar(e.chave, { qtd: Math.min(20, Math.max(1, Math.trunc(Number(x.target.value)) || 1)) })} aria-label="Quantidade" placeholder="Qtd" className={campo} />
                       {m ? (
-                        <p className="col-span-2 self-center text-xs text-muted">ND {m.nd} · PV {m.pv} · CA {m.ca}</p>
+                        <p className="col-span-2 flex items-center gap-2 self-center text-xs text-muted">ND {m.nd} · PV {m.pv} · CA {m.ca}{niveisDoGrupo.length > 0 && <EtiquetaDificuldade d={dificuldadeSozinho(m.xp, niveisDoGrupo)} />}</p>
                       ) : (
                         <>
                           <input type="number" min={0} value={e.pv} onChange={(x) => editar(e.chave, { pv: x.target.value })} aria-label="PV máximo" placeholder="PV" className={campo} />
