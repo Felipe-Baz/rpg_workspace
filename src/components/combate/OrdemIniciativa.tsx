@@ -3,7 +3,19 @@
 import { Skull } from "lucide-react";
 import type { Combatente, SegredoCombatente } from "@/lib/combate/tipos";
 import { ROTULO_FAIXA } from "@/lib/regras/dnd5e/turno";
+import { imagemDoToken } from "@/lib/combate/tokensMonstros";
 import { Cartao } from "./LayoutCombate";
+
+/** Miniatura do token (imagem ou iniciais) ao lado do nome. */
+function Avatar({ c }: { c: Combatente }) {
+  const src = imagemDoToken(c);
+  return (
+    <span aria-hidden className={`flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-card-2 text-[10px] font-bold ${c.derrotado ? "grayscale" : ""}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src ? <img src={src} alt="" className="h-full w-full object-cover" /> : c.nome.trim().slice(0, 2).toUpperCase()}
+    </span>
+  );
+}
 
 /** Ordem de iniciativa. O jogador vê só a faixa de saúde; o mestre (com `segredos`) vê os PV exatos. */
 export default function OrdemIniciativa({ ordem, turnoId, rodada, selecionadoId, meuUid, segredos, aoSelecionar }: {
@@ -29,6 +41,7 @@ export default function OrdemIniciativa({ ordem, turnoId, rodada, selecionadoId,
                   className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm ${c.id === turnoId ? "border-gold bg-gold/10" : c.id === selecionadoId ? "border-accent" : "border-border"} ${c.derrotado ? "opacity-50" : ""}`}
                 >
                   <span className="w-7 shrink-0 text-center font-display text-base text-gold">{c.iniciativa ?? "–"}</span>
+                  <Avatar c={c} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{c.nome}{meuUid && c.uid === meuUid ? " (você)" : ""}{!c.visivel && " · oculto"}</span>
                     <span className="block truncate text-xs text-muted">

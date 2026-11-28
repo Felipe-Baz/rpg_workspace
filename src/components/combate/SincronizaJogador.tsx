@@ -37,6 +37,12 @@ export default function SincronizaJogador({ mesaId, combateId, combatente, nome,
 
   const faixa = linha ? faixaDeSaude(linha.pv, linha.pvMax) : combatente.faixa;
   const conds = linha?.condicoes.join("|") ?? "";
+  // token escolhido pelo jogador na ficha: copiado para o combatente, que os outros jogadores leem
+  const imagem = dados.carregado ? dados.bruta.tokenImagem ?? "" : undefined;
+  useEffect(() => {
+    if (imagem === undefined || imagem === (combatente.imagem ?? "")) return;
+    atualizarCombatente(mesaId, combateId, combatente.id, { imagem }).catch(() => {});
+  }, [mesaId, combateId, combatente.id, combatente.imagem, imagem]);
   const velocidade = linha ? deslocamentoEmMetros(linha.deslocamento) : undefined;
   useEffect(() => {
     if (!linha) return;

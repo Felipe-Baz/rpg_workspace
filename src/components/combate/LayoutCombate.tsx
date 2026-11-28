@@ -60,8 +60,8 @@ export function Recolhivel({ titulo, abertoInicial = false, children }: { titulo
 
 export const Cartao =({ titulo, children, acao }: { titulo: string; children: React.ReactNode; acao?: React.ReactNode }) => (
   <div className="min-w-0 rounded-2xl border border-border bg-card p-3 sm:p-4">
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">{titulo}</h2>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <h2 className="min-w-0 break-words text-xs font-semibold uppercase tracking-[0.2em] text-gold">{titulo}</h2>
       {acao}
     </div>
     {children}

@@ -69,6 +69,8 @@ export type Combatente = {
   faixa: FaixaSaude;
   /** false = oculto aos jogadores (as regras do Firestore negam a leitura). */
   visivel: boolean;
+  /** Imagem do token: data URL pequena (jogador, copiada da ficha) ou token do bestiário. Ver `token.ts`; vazio = iniciais. */
+  imagem?: string;
   derrotado: boolean;
   surpreso: boolean;
   cor?: string;

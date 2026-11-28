@@ -1,5 +1,6 @@
 "use client";
 
+import EditorToken from "./EditorToken";
 import { useMemo, useState } from "react";
 import { Footprints, Heart, Shield, Sparkles } from "lucide-react";
 import type { useFichaEfetiva } from "@/lib/fichaPersonagem";
@@ -35,6 +36,7 @@ export function FichaCombate({ mesaId, uid, nome, opcoes, dados }: { mesaId: str
     <>
       <Cartao titulo={linha.nome}>
         <p className="mb-3 text-xs text-muted">{linha.classe} {linha.nivel}</p>
+        <EditorToken mesaId={mesaId} uid={uid} atual={dados.bruta.tokenImagem} />
         <div className="mb-1 flex items-baseline justify-between text-sm">
           <span className="flex items-center gap-1 text-muted"><Heart size={14} /> Pontos de vida</span>
           <span><strong className="font-display text-xl">{linha.pv}</strong> / {linha.pvMax}{linha.pvTemp > 0 && <span className="ml-1 text-gold">+{linha.pvTemp} temp.</span>}</span>

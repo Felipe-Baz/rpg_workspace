@@ -1,5 +1,6 @@
 "use client";
 
+import { imagemDoToken } from "@/lib/combate/tokensMonstros";
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Minus, MoreHorizontal, Plus, Ruler } from "lucide-react";
 import type { Combatente, Efeito, GradeCombate, Posicao, TipoCombatente, Zona } from "@/lib/combate/tipos";
@@ -20,7 +21,7 @@ const celula = (k: string) => { const [col, row] = k.split(",").map(Number); ret
  * na célula verde. Arrastar o token (ou tocar e tocar) e a régua livre existem; camada PixiJS e grade hex ficam para depois. Os custos do movimento vêm de fora (`alcance`), já calculados.
  */
 export default function MapaCombate({
-  imagem, grade, combatentes, turnoId, selecionadoId, meuUid, aoSelecionar, podeMover, aoMover,
+  imagem, grade, combatentes, turnoId, selecionadoId, alvoId, meuUid, aoSelecionar, podeMover, aoMover,
   terreno, alcance, regra = "livro", metrosPorCelula = METROS_POR_CELULA, pintando, aoAlternarTerreno, ferramentas, maisFerramentas, fixo, mira, zonas, efeitos, seguirPara, ocultarDerrotados, descricao, atalhos,
 }: {
   /** Descrição textual do mapa para leitores de tela (quem está onde, zonas, terreno). */
@@ -33,6 +34,8 @@ export default function MapaCombate({
   combatentes: Combatente[];
   turnoId: string | null;
   selecionadoId: string | null;
+  /** Alvo de ataque marcado (jogador): destacado em vermelho sem tirar a seleção do próprio token. */
+  alvoId?: string | null;
   meuUid?: string;
   aoSelecionar: (id: string | null) => void;
   podeMover: (c: Combatente) => boolean;
@@ -93,6 +96,12 @@ export default function MapaCombate({
     const ch = t.clientHeight / grade.linhas;
     r.scrollTo({ left: (segCol + 0.5) * cw - r.clientWidth / 2, top: (segRow + 0.5) * ch - r.clientHeight / 2, behavior: prefs.reduzido ? "auto" : "smooth" });
   }, [segCol, segRow, prefs.seguir, prefs.reduzido, grade.colunas, grade.linhas]);
+  useEffect(() => {
+    if (!arrastando) return;
+    const limpar = () => setTimeout(() => setArrastando(null), 0); // depois do aoSoltar do mapa, que lê o arrasto
+    window.addEventListener("pointerup", limpar);
+    return () => window.removeEventListener("pointerup", limpar);
+  }, [arrastando]);
   const movendo = !fixo && !!sel && podeMover(sel);
   const dx = grade.desloc?.x ?? 0;
   const dy = grade.desloc?.y ?? 0;
@@ -129,6 +138,7 @@ export default function MapaCombate({
     const dest = celulaDoPonteiro(e);
     if (!c || !dest || !c.pos || (dest.col === c.pos.col && dest.row === c.pos.row)) return;
     ignorarClique.current = true;
+    setTimeout(() => { ignorarClique.current = false; }, 0); // se o clique não vier (soltou fora do mapa), não engole o próximo
     aoSelecionar(c.id);
     aoMover(c, dest);
   }
@@ -137,9 +147,11 @@ export default function MapaCombate({
   const tam = sel?.tam ?? 1;
   const reguaFim = reguaB ?? (reguaOn ? hover : null);
   const reguaTexto = reguaOn && reguaA && reguaFim ? `Régua: ${fmt(distanciaMetros(reguaA, reguaFim, regra, metrosPorCelula))}` : "";
+  // há um token na célula sob o cursor? Aí o clique seleciona (alvo), não é movimento: não avisa "fora do alcance"
+  const sobre = hover ? combatentes.find((c) => c.id !== sel?.id && !c.derrotado && c.pos && hover.col >= c.pos.col && hover.col < c.pos.col + (c.tam ?? 1) && hover.row >= c.pos.row && hover.row < c.pos.row + (c.tam ?? 1)) : undefined;
   const custoHover = hover && alcance ? alcance.get(chave(hover)) : undefined;
   const medida = reguaTexto ? reguaTexto : !fixo && sel?.pos && hover
-    ? custoHover !== undefined ? `Custo: ${fmt(custoHover * metrosPorCelula)}` : `Distância: ${fmt(distanciaMetros(sel.pos, hover, regra, metrosPorCelula))}${movendo && alcance ? " (fora do alcance)" : ""}`
+    ? custoHover !== undefined ? `Custo: ${fmt(custoHover * metrosPorCelula)}` : `${sobre ? `${sobre.nome}: ` : ""}Distância: ${fmt(distanciaMetros(sel.pos, hover, regra, metrosPorCelula))}${movendo && alcance && !sobre ? " (fora do alcance de movimento)" : ""}`
     : "";
 
   return (
@@ -151,7 +163,7 @@ export default function MapaCombate({
           <button type="button" onClick={() => setZoom((z) => Math.min(3, +(z + 0.5).toFixed(1)))} disabled={zoom >= 3} aria-label="Aumentar o zoom" className="rounded-md border border-border p-1.5 hover:border-accent-hover disabled:opacity-40"><Plus size={14} /></button>
           {ferramentas}
           <button type="button" onClick={() => setMais((v) => !v)} aria-expanded={mais} title="Mais opções do mapa" className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 ${mais ? "border-accent text-accent-soft" : "border-border text-muted"}`}><MoreHorizontal size={14} /> Mais opções</button>
-          <span className="ml-auto text-muted" aria-live="polite">{medida}</span>
+          <span className="w-full text-muted sm:ml-auto sm:w-auto" aria-live="polite">{medida}</span>
         </div>
       )}
       {!fixo && mais && (
@@ -202,7 +214,7 @@ export default function MapaCombate({
             {hover && sel?.pos && !fixo && (
               <div className="pointer-events-none absolute rounded-sm ring-2 ring-accent" style={{ left: `${hover.col * largCel}%`, top: `${hover.row * altCel}%`, width: `${largCel * tam}%`, height: `${altCel * tam}%` }} />
             )}
-            <CamadaTokens combatentes={combatentes} turnoId={turnoId} selecionadoId={selecionadoId} meuUid={meuUid} fixo={!!fixo} ocultarDerrotados={!!ocultarDerrotados} largCel={largCel} altCel={altCel} tremorAtivo={!prefs.reduzido} tremendoChave={tremendoChave} aoSelecionar={aoSelecionar} moveisChave={moveisChave} aoComecarArrasto={reguaOn || mira || pintando ? undefined : setArrastando} />
+            <CamadaTokens combatentes={combatentes} turnoId={turnoId} selecionadoId={selecionadoId} alvoId={alvoId ?? null} meuUid={meuUid} fixo={!!fixo} ocultarDerrotados={!!ocultarDerrotados} largCel={largCel} altCel={altCel} tremorAtivo={!prefs.reduzido} tremendoChave={tremendoChave} aoSelecionar={aoSelecionar} moveisChave={moveisChave} aoComecarArrasto={reguaOn || mira || pintando ? undefined : setArrastando} />
             {reguaOn && reguaA && reguaFim && (
               <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${grade.colunas} ${grade.linhas}`} preserveAspectRatio="none" aria-hidden>
                 <line x1={reguaA.col + 0.5} y1={reguaA.row + 0.5} x2={reguaFim.col + 0.5} y2={reguaFim.row + 0.5} stroke="var(--gold)" strokeWidth={0.12} strokeDasharray="0.3 0.2" vectorEffect="non-scaling-stroke" style={{ strokeWidth: 2 }} />
@@ -241,8 +253,8 @@ const CamadaTerreno = memo(function CamadaTerreno({ terreno, largCel, altCel }: 
 }, (a, b) => a.largCel === b.largCel && a.altCel === b.altCel && a.terreno.size === b.terreno.size && [...a.terreno].every((k) => b.terreno.has(k)));
 
 /** Tokens do mapa: memoizados para o ponteiro passando pelas células (hover) não redesenhar 40 tokens a cada movimento. */
-const CamadaTokens = memo(function CamadaTokens({ combatentes, turnoId, selecionadoId, meuUid, fixo, ocultarDerrotados, largCel, altCel, tremorAtivo, tremendoChave, aoSelecionar, moveisChave, aoComecarArrasto }: {
-  combatentes: Combatente[]; turnoId: string | null; selecionadoId: string | null; meuUid?: string; fixo: boolean; ocultarDerrotados: boolean; largCel: number; altCel: number; tremorAtivo: boolean; tremendoChave: string; aoSelecionar: (id: string | null) => void; moveisChave: string; aoComecarArrasto?: (id: string) => void;
+const CamadaTokens = memo(function CamadaTokens({ combatentes, turnoId, selecionadoId, alvoId, meuUid, fixo, ocultarDerrotados, largCel, altCel, tremorAtivo, tremendoChave, aoSelecionar, moveisChave, aoComecarArrasto }: {
+  combatentes: Combatente[]; turnoId: string | null; selecionadoId: string | null; alvoId: string | null; meuUid?: string; fixo: boolean; ocultarDerrotados: boolean; largCel: number; altCel: number; tremorAtivo: boolean; tremendoChave: string; aoSelecionar: (id: string | null) => void; moveisChave: string; aoComecarArrasto?: (id: string) => void;
 }) {
   const tremendo = new Set(tremendoChave ? tremendoChave.split(",") : []);
   const moveis = new Set(moveisChave ? moveisChave.split(",") : []);
@@ -256,18 +268,19 @@ const CamadaTokens = memo(function CamadaTokens({ combatentes, turnoId, selecion
         type="button"
         disabled={fixo}
         onPointerDown={() => { if (!fixo && aoComecarArrasto && moveis.has(c.id)) aoComecarArrasto(c.id); }}
-        onClick={(e) => { e.stopPropagation(); aoSelecionar(c.id === selecionadoId ? null : c.id); }}
+        onClick={(e) => { e.stopPropagation(); aoSelecionar(c.id === selecionadoId && !moveis.has(c.id) ? null : c.id); }}
         aria-pressed={c.id === selecionadoId}
         aria-label={`${c.nome}${emTurno ? ", na vez" : ""}${c.derrotado ? ", derrotado" : ""}`}
         title={c.nome}
-        className={`absolute flex items-center justify-center p-[6%] transition-[left,top] duration-300 ${tremendo.has(c.id) && tremorAtivo ? "cmb-tremor" : ""}`}
+        className={`absolute flex items-center justify-center p-px transition-[left,top] duration-300 ${tremendo.has(c.id) && tremorAtivo ? "cmb-tremor" : ""}`}
         style={{ left: `${c.pos!.col * largCel}%`, top: `${c.pos!.row * altCel}%`, width: `${largCel * t}%`, height: `${altCel * t}%`, opacity: c.visivel ? 1 : 0.5, touchAction: !fixo && aoComecarArrasto && moveis.has(c.id) ? "none" : undefined }}
       >
         <span
-          className={`flex h-full w-full items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md sm:text-xs ${emTurno ? "cmb-vez ring-2 ring-gold ring-offset-1 ring-offset-background" : ""} ${c.id === selecionadoId ? "outline outline-2 outline-foreground" : ""} ${c.derrotado ? "grayscale" : ""}`}
+          className={`flex h-full w-full items-center justify-center rounded-full text-[10px] font-bold text-white shadow-md sm:text-xs ${emTurno ? "cmb-vez ring-2 ring-gold ring-offset-1 ring-offset-background" : ""} ${c.id === alvoId ? "outline outline-2 outline-danger" : c.id === selecionadoId ? "outline outline-2 outline-foreground" : ""} ${c.derrotado ? "grayscale" : ""}`}
           style={{ background: COR[c.tipo], boxShadow: meu ? "0 0 0 2px var(--gold)" : undefined }}
         >
-          {c.derrotado ? "✕" : iniciais(c.nome)}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {c.derrotado ? "✕" : imagemDoToken(c) ? <img src={imagemDoToken(c)} alt="" draggable={false} className="h-full w-full rounded-full object-cover" /> : iniciais(c.nome)}
           {emTurno && !c.derrotado && <span aria-hidden className="absolute -top-1 left-1/2 -translate-x-1/2 text-[9px] leading-none text-gold drop-shadow">▼</span>}
         </span>
       </button>

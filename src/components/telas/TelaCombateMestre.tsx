@@ -219,8 +219,8 @@ export default function TelaCombateMestre() {
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3">
             <span className="flex items-center gap-2 font-display text-lg"><Swords size={18} className="text-gold" /> {preparando ? "Preparando" : `Rodada ${combate.rodada}`}</span>
             {fimDeCombate && !preparando && <span role="status" className="rounded-full border border-ok/50 bg-ok/10 px-3 py-0.5 text-xs text-ok">Todos os inimigos foram derrotados. Encerrar?</span>}
-            {naVez && <span className="text-sm text-muted">Vez de <strong className="text-foreground">{naVez.nome}</strong></span>}
-            <span className="ml-auto flex flex-wrap gap-2">
+            {naVez && <span className="min-w-0 break-words text-sm text-muted">Vez de <strong className="text-foreground">{naVez.nome}</strong></span>}
+            <span className="flex flex-wrap gap-2 sm:ml-auto">
               {preparando ? (
                 <button className={botaoPrimario} onClick={comecar}><Play size={15} /> Começar combate</button>
               ) : (
@@ -294,17 +294,11 @@ export default function TelaCombateMestre() {
                 <p className="mt-2 text-xs text-muted">Jogadores rolam com o bônus da ficha; monstros usam o bônus informado ao adicionar. Você pode digitar qualquer valor.</p>
               </Cartao>
             )}
-            <AdicionarCombatente mesaId={mesa.id} cid={cid} combatentes={combatentes} grade={combate.grade} />
-          </>
-        }
-        ordem={
-          <>
-            <OrdemIniciativa ordem={ordem} turnoId={combate.turnoId} rodada={combate.rodada} selecionadoId={selecionado} segredos={segredos} aoSelecionar={setSelecionado} />
             <JanelaReacaoMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} reacoes={reacoes} />
             <PropostasMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} aplicador={aplicador} />
             <ConjuracoesMestre mesaId={mesa.id} combate={combate} combatentes={combatentes} aplicador={aplicador} infos={infos} porId={porId} />
             <RegistroCombate mesaId={mesa.id} combate={combate} aplicador={aplicador} />
-            <BauDoGrupo mesaId={mesa.id} habilitado ocultarSeVazio jogadores={mesa.jogadores.filter((j) => j.uid).map((j) => ({ uid: j.uid!, nome: j.personagem || j.nome }))} />
+            <AdicionarCombatente mesaId={mesa.id} cid={cid} combatentes={combatentes} grade={combate.grade} />
             <Slot nome="combate.painel" />
             {/* sempre montado: gatilhos, trilha e zonas continuam valendo com o modo avançado desligado; só o painel some */}
             <div hidden={!prefs.avancado} className="space-y-3">
@@ -314,6 +308,12 @@ export default function TelaCombateMestre() {
             <AutomacaoMestre mesa={mesa} combate={combate} combatentes={combatentes} segredos={segredos} aplicador={aplicador} selecionadoId={selecionado} porId={porId} monstros={bestiario} />
             </div>
             <ZonasMestre ocultarLista={!prefs.avancado} mesaId={mesa.id} combate={combate} combatentes={combatentes} zonas={zonas} infos={infos} aplicador={aplicador} aoPreparar={(m) => { setModeloZona(m); setOrigemZona(null); toast("Passe o cursor no mapa e toque para posicionar a zona.", "info"); }} />
+          </>
+        }
+        ordem={
+          <>
+            <OrdemIniciativa ordem={ordem} turnoId={combate.turnoId} rodada={combate.rodada} selecionadoId={selecionado} segredos={segredos} aoSelecionar={setSelecionado} />
+            <BauDoGrupo mesaId={mesa.id} habilitado ocultarSeVazio jogadores={mesa.jogadores.filter((j) => j.uid).map((j) => ({ uid: j.uid!, nome: j.personagem || j.nome }))} />
           </>
         }
       />

@@ -161,6 +161,8 @@ export type FichaDnd = {
   vinculos: string;
   defeitos: string;
   aparencia: string;
+  /** Imagem do token no combate (data URL pequena, gerada pelo app); vazio = iniciais. */
+  tokenImagem?: string;
   tituloLivro: string; // vazio = "A Crônica de {nome}"
   livro: string[]; // história do personagem, uma página por item
   notas: string;

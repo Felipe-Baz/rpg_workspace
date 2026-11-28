@@ -27,6 +27,7 @@ import OrdemIniciativa from "../combate/OrdemIniciativa";
 import { AcoesCombate, FichaCombate } from "../combate/PaineisJogador";
 import { useMesaAtual } from "../shell/MesaContext";
 import { useUidJogador } from "../shell/VisaoJogadorContext";
+import { confirmar } from "../ui/Dialogos";
 import { toast } from "../ui/Toasts";
 import Titulo from "./Titulo";
 
@@ -57,13 +58,16 @@ export default function TelaCombateJogador() {
   // mira da magia: o cursor desenha a área; o toque a fixa (ponto para esfera/cubo/cilindro; direção para cone/linha)
   const [mira, setMira] = useState<ConfigMira | null>(null);
   const [passando, setPassando] = useState<{ col: number; row: number } | null>(null);
+  const [alvoId, setAlvoId] = useState<string | null>(null);
   const [fixada, setFixada] = useState<{ col: number; row: number } | null>(null);
 
   if (!ligada) return <><Titulo titulo="Tracking de combate" texto="" /><Aviso>Extensão indisponível nesta mesa.</Aviso></>;
   if (!carregado) return <Aviso>Carregando o combate…</Aviso>;
   if (!combate) return <><Titulo titulo="Combate" texto="Quando o mestre iniciar um combate, esta tela abre sozinha." /><Aviso>Nenhum combate em andamento.</Aviso><div className="mt-4"><BauDoGrupo mesaId={mesa.id} habilitado /></div></>;
 
-  const ordem = ordenarIniciativa(combatentes);
+  // o jogador só lê combatentes visíveis (regra do Firestore); aqui também some da ordem o que o mapa já esconde (monstro a 0 PV na regra "some do mapa")
+  const escondeDerrotados = combate.casa?.monstroAZero === "ocultar";
+  const ordem = ordenarIniciativa(combatentes).filter((c) => !(escondeDerrotados && c.derrotado && c.tipo !== "jogador" && c.tipo !== "aliado"));
   const meu = combatentes.find((c) => c.uid === uid);
   const naVez = combatentes.find((c) => c.id === combate.turnoId);
   const minhaVez = !!meu && combate.turnoId === meu.id;
@@ -85,36 +89,54 @@ export default function TelaCombateJogador() {
   })();
   const foraDoAlcance = !!mira && mira.origem === "ponto" && !!ponto && !!meu?.pos && !noAlcance(mira.alcance, meu.pos, meu.tam ?? 1, ponto, combate?.regra ?? "livro");
   const sugeridos = fixada && areaCelulas ? tokensNaArea(combatentes.filter((c) => !c.derrotado), areaCelulas, "qualquer") : [];
-  const alvoSel = combatentes.find((c) => c.id === selecionado && c.id !== meu?.id) ?? null;
+  const alvoSel = combatentes.find((c) => c.id === alvoId && c.id !== meu?.id) ?? null;
+  /** Toque no próprio token: abre o movimento. Toque em outro (inimigo ou aliado): marca como alvo, sem fechar o movimento. */
+  const escolher = (id: string | null) => {
+    if (id === null || id === meu?.id) { setSelecionado(id); return; }
+    setAlvoId((a) => (a === id ? null : id));
+  };
   const preparando = combate.status === "preparando";
   const meuSelecionado = !!meu && selecionado === meu.id;
   const alcance = meuSelecionado && meu && !preparando && minhaVez ? alcanceDoCombatente(meu, combate, combatentes, restante, zonas) : null;
-  function moverMeu(c: typeof combatentes[number], pos: { col: number; row: number }) {
+  async function moverMeu(c: typeof combatentes[number], pos: { col: number; row: number }) {
     const tam = c.tam ?? 1;
     if (!cabeNaGrade(pos, tam, combate!.grade)) return toast("O token não cabe aí.", "erro");
     const ocupadas = celulasOcupadas(combatentes.filter((x) => x.id !== c.id && !x.derrotado));
     if (pegada(pos, tam).some((x) => ocupadas.has(chave(x)))) return toast("Já há alguém nessa célula.", "erro");
-    // sair do alcance de um hostil sem Desengajar provoca ataque de oportunidade: o mestre é avisado (a decisão é dele)
+
+    // 1) alcance: além do movimento restante, oferece Correr (gasta a ação e dobra o movimento do turno) se isso bastar
+    let custo = preparando ? 0 : alcance?.get(chave(pos));
+    let correr = false;
+    if (custo === undefined) {
+      const podeCorrer = !economia.acao && !efeitos.includes("correndo") && total > 0 && minhaVez;
+      const comCorrida = podeCorrer ? alcanceDoCombatente(c, combate!, combatentes, restante + total, zonas).get(chave(pos)) : undefined;
+      if (comCorrida !== undefined && await confirmar({ titulo: "Correr para chegar lá?", texto: `Esse destino passa do seu movimento restante. Correr usa sua ação e dá mais ${String(total).replace(".", ",")} m neste turno.`, confirmar: "Correr e mover" })) {
+        correr = true;
+        custo = comCorrida;
+      } else {
+        return toast(!minhaVez ? "Só dá para mover na sua vez." : restante <= 0 ? "Seu movimento acabou neste turno." : comCorrida !== undefined ? "Movimento cancelado." : "Fora do seu alcance de movimento (nem correndo).", "erro");
+      }
+    }
+
+    // 2) sair do alcance de um hostil sem Desengajar provoca ataque de oportunidade: o jogador decide se aceita o risco
     const hostis = combatentes.filter((x) => x.id !== c.id && !x.derrotado && x.pos && (x.tipo === "monstro" || x.tipo === "npc")).map((x) => ({ id: x.id, pos: x.pos!, tam: x.tam }));
     if (c.pos && !efeitos.includes("desengajando") && !preparando) {
       const quem = ameacasAoSair(c.pos, pos, tam, hostis).map((id) => combatentes.find((x) => x.id === id)?.nome ?? "?");
       if (quem.length) {
-        toast(`Você saiu do alcance de ${quem.join(", ")}: pode provocar ataque de oportunidade.`, "info");
+        const dica = economia.acao || correr ? "" : " Para evitar, use Desengajar (em Ações) antes de mover.";
+        if (!(await confirmar({ titulo: "Ataque de oportunidade", texto: `Sair do alcance de ${quem.join(", ")} provoca ataque de oportunidade.${dica} Mover mesmo assim?`, confirmar: "Mover mesmo assim" }))) return;
         registrarEvento(mesa.id, combate!.id, { rodada: combate!.rodada, tipo: "oportunidade", texto: `${c.nome} saiu do alcance de ${quem.join(", ")} sem Desengajar: ataque de oportunidade possível.`, alvoId: c.id }).catch(() => {});
       }
     }
-    let gasto: number | undefined;
-    if (!preparando) { // fora da preparação o caminho tem custo
-      const custo = alcance?.get(chave(pos));
-      if (custo === undefined) return toast(restante <= 0 ? "Seu movimento acabou neste turno." : "Fora do seu alcance de movimento.", "erro");
-      gasto = usado + custo * METROS_POR_CELULA;
-    }
+
+    if (correr) mudar({ economia: { ...economia, acao: true }, efeitos: [...new Set([...efeitos, "correndo"])], movExtra: total });
+    const gasto = preparando ? undefined : usado + custo * METROS_POR_CELULA;
     moverToken(mesa.id, combate!.id, c.id, pos, gasto).catch(() => toast("Não foi possível mover o token.", "erro"));
   }
 
   return (
     <>
-    <AtalhosJogador meu={meu ?? null} selecionadoId={selecionado} aoSelecionar={setSelecionado} mover={moverMeu} />
+    <AtalhosJogador meu={meu ?? null} selecionadoId={selecionado} aoSelecionar={escolher} mover={moverMeu} />
     <LayoutCombate
       abaInicial={minhaVez ? "acoes" : "ficha"}
       status={
@@ -132,8 +154,9 @@ export default function TelaCombateJogador() {
           combatentes={combatentes}
           turnoId={combate.turnoId}
           selecionadoId={selecionado}
+          alvoId={alvoSel?.id ?? null}
           meuUid={uid}
-          aoSelecionar={setSelecionado}
+          aoSelecionar={escolher}
           // o jogador move só o PRÓPRIO token, e só na própria vez (ou enquanto o combate se prepara)
           podeMover={(c) => c.uid === uid && !c.derrotado && (combate.status === "preparando" || combate.turnoId === c.id)}
           aoMover={moverMeu}
@@ -166,7 +189,7 @@ export default function TelaCombateJogador() {
           )}
           {meu && <AtaquesJogador mesaId={mesa.id} combate={combate} meu={meu} combatentes={combatentes} alvo={alvoSel} dados={dados} uid={uid} minhaVez={minhaVez && combate.status === "ativo"} ultima={propostas[0]} aoGastarAcao={() => mudar({ economia: { ...economia, acao: true } })} />}
         </>}
-      ordem={<><Slot nome="combate.jogador" /><OrdemIniciativa ordem={ordem} turnoId={combate.turnoId} rodada={combate.rodada} selecionadoId={selecionado} meuUid={uid} aoSelecionar={setSelecionado} /></>}
+      ordem={<><Slot nome="combate.jogador" /><OrdemIniciativa ordem={ordem} turnoId={combate.turnoId} rodada={combate.rodada} selecionadoId={alvoSel?.id ?? selecionado} meuUid={uid} aoSelecionar={escolher} /></>}
     />
     </>
   );
