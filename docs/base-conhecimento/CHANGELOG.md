@@ -4,6 +4,8 @@ Registro curto de **mudanças de comportamento** que alteraram esta base (mais r
 
 Se uma alteração de código **não** afeta nenhuma feature, fluxo, regra de acesso, modelo de dados ou rota, registre mesmo assim com `sem impacto na base` (isso marca a revisão como feita).
 
+- 2026-11-28: Token do jogador passa a ser cadastrado no cabeçalho da ficha D&D 5e e também gravado como foto de perfil (`Jogador.foto`). Páginas: features/tracking-de-combate.md.
+- 2026-11-28: Tracking de combate: o mestre pode trocar (e restaurar) o token de monstros/PdMs no combate pelo menu do combatente; recorte de imagem extraído para `lib/combate/prepararToken.ts`. Páginas: features/tracking-de-combate.md.
 - 2026-11-28: Tracking de combate: índice de tokens (`src/data/dnd5e/mm/tokens.json`) regerado com o ícone corrigido de um monstro; sem impacto na base (já descrito em features/tracking-de-combate.md).
 - 2026-11-28: Tracking de combate: `gerar-tokens.mjs` passa a aceitar arte própria em `tokens-manuais/` e a gerar `docs/planejamento/imagens-faltantes-bestiario.md` (95 monstros sem ilustração). Páginas: features/tracking-de-combate.md.
 - 2026-11-28: Tracking de combate: os 428 monstros do bestiário passam a ter token (ilustração, alias ou ícone gerado para os que não têm arte). Páginas: features/tracking-de-combate.md.

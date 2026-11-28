@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { prepararToken } from "@/lib/combate/prepararToken";
 import { alcanceDoCombatente, movimentoRestante } from "@/lib/combate/alcance";
 import { ECONOMIA_NOVA, ROTULO_EFEITO, ameacasAoSair, recarregar, reinicioDoTurno } from "@/lib/regras/dnd5e/acoes";
 import { deslocamentoEmMetros, METROS_POR_CELULA, cabeNaGrade, celulasOcupadas, chave, pegada, tamanhoEmCelulas, type RegraDiagonal } from "@/lib/regras/dnd5e/grade";
-import { ChevronLeft, ChevronRight, Dices, EyeOff, Flag, Play, Plus, MoreVertical, Settings2, Skull, Swords, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Dices, EyeOff, Flag, ImagePlus, Play, Plus, MoreVertical, Settings2, Skull, Swords, Trash2, X } from "lucide-react";
 import { atualizarEstadoDaFicha } from "@/lib/fichaPersonagem";
 import { adicionarCombatente, registrarEvento, atualizarCombate, atualizarCombatente, atualizarSegredo, moverToken, removerCombatente, useCombateAtivo } from "@/lib/combate/combates";
 import PrepararCombate from "../combate/PrepararCombate";
@@ -435,6 +436,14 @@ function DetalheCombatente({ mesaId, cid, combate, combatentes, aplicador, c, se
 
   const mudar = (patch: Partial<Combatente>) => atualizarCombatente(mesaId, cid, c.id, patch).catch(erro("Falha ao gravar."));
 
+  const arquivoToken = useRef<HTMLInputElement>(null);
+  /** Token do monstro/NPC: o mestre troca a imagem do bestiário por uma própria (só deste combatente) ou volta à original. */
+  async function trocarToken(f: File | undefined) {
+    if (!f) return;
+    if (!f.type.startsWith("image/")) return toast("Escolha um arquivo de imagem.", "erro");
+    try { await mudar({ imagem: await prepararToken(f) }); toast("Token atualizado."); } catch { toast("Não foi possível usar essa imagem.", "erro"); }
+  }
+
   const naVez = combate.turnoId === c.id;
   const economia = c.economia ?? ECONOMIA_NOVA;
   const alternarEconomia = (k: "acao" | "bonus" | "reacao") => mudar({ economia: { ...economia, [k]: !economia[k] } });
@@ -468,6 +477,13 @@ function DetalheCombatente({ mesaId, cid, combate, combatentes, aplicador, c, se
               <button className={botao} aria-pressed={!c.visivel} onClick={() => mudar({ visivel: !c.visivel })}><EyeOff size={14} /> {c.visivel ? "Ocultar dos jogadores" : "Revelar aos jogadores"}</button>
               <button className={botao} aria-pressed={c.derrotado} onClick={() => mudar({ derrotado: !c.derrotado })}><Skull size={14} /> {c.derrotado ? "Reerguer" : "Marcar derrotado"}</button>
               <button className={botao} aria-pressed={c.surpreso} onClick={() => mudar({ surpreso: !c.surpreso })}>{c.surpreso ? "Não está surpreso" : "Surpreso"}</button>
+              {c.tipo !== "jogador" && (
+                <>
+                  <button className={botao} onClick={() => arquivoToken.current?.click()}><ImagePlus size={14} /> Trocar token</button>
+                  {c.imagem && <button className={botao} onClick={() => { void mudar({ imagem: "" }); toast("Token original restaurado."); }}>Restaurar token</button>}
+                  <input ref={arquivoToken} type="file" accept="image/*" className="hidden" onChange={(e) => { void trocarToken(e.target.files?.[0]); e.target.value = ""; }} />
+                </>
+              )}
               <button className={`${botao} border-danger/50 text-danger`} onClick={remover}><Trash2 size={14} /> Remover do combate</button>
             </div>
           </details>

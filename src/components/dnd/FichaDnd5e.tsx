@@ -105,6 +105,8 @@ const ABAS: { id: Aba; rotulo: string }[] = [
   { id: "inventario", rotulo: "Inventário" }, { id: "personagem", rotulo: "Personagem" }, { id: "historia", rotulo: "História" },
 ];
 
+import EditorToken from "../combate/EditorToken";
+
 export default function FichaDnd5e({ mesaId, donoUid, nomePadrao = "", papel = "jogador", opcoes }: { mesaId: string; donoUid: string; nomePadrao?: string; /** o mestre passa por cima da lista de magias da classe */ papel?: "jogador" | "mestre"; /** regras opcionais da mesa (talentos, multiclasse) */ opcoes?: OpcoesMesa }) {
   const { ficha: bruta, carregado, salvar: salvarBruto } = useFichaPersonagem(mesaId, donoUid);
   // catálogo do livro: carregado sob demanda (precisa já se a ficha usa a construção, ou nas abas que a mostram)
@@ -788,6 +790,7 @@ export default function FichaDnd5e({ mesaId, donoUid, nomePadrao = "", papel = "
       <header className="relative overflow-hidden rounded-2xl border-2 border-gold/50 bg-gradient-to-br from-card-2 via-card to-background p-5">
         <div aria-hidden className="pointer-events-none absolute -right-6 -top-6 text-[9rem] leading-none text-gold/5">⚔</div>
         <div className="relative flex flex-wrap items-start gap-3">
+          <div className="w-full"><EditorToken mesaId={mesaId} uid={donoUid} atual={bruta.tokenImagem} /></div>
           <input
             value={f.nome}
             onChange={(e) => set({ nome: e.target.value })}
