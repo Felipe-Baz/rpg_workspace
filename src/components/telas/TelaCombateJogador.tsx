@@ -13,6 +13,7 @@ import { ECONOMIA_NOVA, ameacasAoSair } from "@/lib/regras/dnd5e/acoes";
 import AtaquesJogador from "../combate/AtaquesJogador";
 import { AtalhosJogador } from "../combate/AtalhosCombate";
 import { useTrilha } from "../combate/useTrilha";
+import { useNevoa } from "../combate/useNevoa";
 import { ATALHOS_JOGADOR, descreverMapa } from "@/lib/combate/acessibilidade";
 import BauDoGrupo from "../combate/BauDoGrupo";
 import Slot from "../shell/Slot";
@@ -50,6 +51,7 @@ export default function TelaCombateJogador() {
   const prefs = usePrefsCombate();
   const efeitosVisuais = useEfeitosVisuais(mesa.id, combate?.id, ligada, prefs.som);
   useTrilha(combate, prefs.musica);
+  const nevoa = useNevoa(combate, combatentes, uid);
   // sinal sonoro quando a vez chega ao jogador
   const meuId = combatentes.find((c) => c.uid === uid)?.id;
   const ehMinhaVez = !!combate && combate.status === "ativo" && !!meuId && combate.turnoId === meuId;
@@ -67,9 +69,10 @@ export default function TelaCombateJogador() {
 
   // o jogador só lê combatentes visíveis (regra do Firestore); aqui também some da ordem o que o mapa já esconde (monstro a 0 PV na regra "some do mapa")
   const escondeDerrotados = combate.casa?.monstroAZero === "ocultar";
-  const ordem = ordenarIniciativa(combatentes).filter((c) => !(escondeDerrotados && c.derrotado && c.tipo !== "jogador" && c.tipo !== "aliado"));
+  const ordem = ordenarIniciativa(combatentes).filter((c) => !(escondeDerrotados && c.derrotado && c.tipo !== "jogador" && c.tipo !== "aliado")).filter((c) => !nevoa || c.tipo === "jogador" || c.tipo === "aliado" || nevoa.vistos.has(c.id)); // névoa: só entra na iniciativa quem o grupo já avistou
   const meu = combatentes.find((c) => c.uid === uid);
   const naVez = combatentes.find((c) => c.id === combate.turnoId);
+  const naVezConhecido = !naVez || !nevoa || naVez.tipo === "jogador" || naVez.tipo === "aliado" || nevoa.vistos.has(naVez.id);
   const minhaVez = !!meu && combate.turnoId === meu.id;
   const nome = mesa.jogadores.find((j) => j.uid === uid)?.personagem || "";
 
@@ -143,7 +146,7 @@ export default function TelaCombateJogador() {
         <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border px-4 py-3 ${minhaVez ? "border-gold bg-gold/10" : "border-border bg-card"}`}>
           <span className="flex items-center gap-2 font-display text-lg"><Swords size={18} className="text-gold" /> {combate.status === "preparando" ? "Preparando o combate" : `Rodada ${combate.rodada}`}</span>
           <span className="text-sm text-muted">
-            {combate.status === "preparando" ? "O mestre está definindo a iniciativa. Posicione seu token." : minhaVez ? "É a sua vez!" : naVez ? `Vez de ${naVez.nome}` : ""}
+            {combate.status === "preparando" ? "O mestre está definindo a iniciativa. Posicione seu token." : minhaVez ? "É a sua vez!" : naVez ? (naVezConhecido ? `Vez de ${naVez.nome}` : "Vez de algo que você não vê") : ""}
           </span>
         </div>
       }
@@ -161,6 +164,8 @@ export default function TelaCombateJogador() {
           podeMover={(c) => c.uid === uid && !c.derrotado && (combate.status === "preparando" || combate.turnoId === c.id)}
           aoMover={moverMeu}
           terreno={new Set(combate.terreno ?? [])}
+          muros={{ dados: combate.paredes }}
+          nevoa={nevoa}
           zonas={zonas}
           ocultarDerrotados={combate.casa?.monstroAZero === "ocultar"}
           efeitos={efeitosVisuais}

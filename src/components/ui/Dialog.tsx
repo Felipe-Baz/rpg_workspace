@@ -43,7 +43,7 @@ export default function Dialog({
         aria-modal="true"
         aria-label={titulo}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${largura} rounded-2xl border border-border bg-card p-6 shadow-2xl`}
+        className={`max-h-full w-full overflow-y-auto ${largura} rounded-2xl border border-border bg-card p-6 shadow-2xl`}
       >
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="font-display text-xl font-semibold tracking-wide">{titulo}</h2>

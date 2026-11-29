@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
+import { FieldPath, collection, deleteDoc, deleteField, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc, where, writeBatch } from "firebase/firestore";
 import { db } from "../firebase";
 import { cabeNaGrade, chave, pegada } from "../regras/dnd5e/grade";
+import { sanearParedes, type Paredes, type TipoParede } from "./paredes";
 import { GRADE_PADRAO, type GradeCombate, type Combatente, type Combate, type Conjuracao, type Efeito, type Evento, type Proposta, type Reacao, type Zona, type Posicao, type SegredoCombatente } from "./tipos";
 
 // Camada de dados do Tracking de combate. Tudo em mesas/{mesaId}/combates/{combateId}[...]; só existe com a extensão ligada
@@ -97,10 +98,10 @@ export function posicaoInicial(tipo: Combatente["tipo"], ocupadas: ReadonlySet<s
 }
 
 /** Cria o combate (preparando) já com os combatentes informados. Os jogadores da mesa o veem na hora. */
-export async function criarCombate(mesaId: string, iniciais: NovoCombatente[], opcoes: { grade?: GradeCombate; mapa?: Combate["mapa"] } = {}): Promise<string> {
+export async function criarCombate(mesaId: string, iniciais: NovoCombatente[], opcoes: { grade?: GradeCombate; mapa?: Combate["mapa"]; terreno?: string[]; paredes?: Paredes; nevoa?: boolean } = {}): Promise<string> {
   const id = crypto.randomUUID();
   const grade = opcoes.grade ?? GRADE_PADRAO;
-  const combate: Combate = limpo({ id, status: "preparando", rodada: 0, turnoId: null, grade, mapa: opcoes.mapa, criadoEm: Date.now() });
+  const combate: Combate = limpo({ id, status: "preparando", rodada: 0, turnoId: null, grade, mapa: opcoes.mapa, ...(opcoes.terreno?.length ? { terreno: opcoes.terreno } : {}), ...(opcoes.paredes && Object.keys(opcoes.paredes).length ? { paredes: sanearParedes(opcoes.paredes, grade) } : {}), nevoa: opcoes.nevoa ?? true, criadoEm: Date.now() });
   const batch = writeBatch(db);
   batch.set(refCombate(mesaId, id), combate);
   const ocupadas = new Set<string>();
@@ -125,6 +126,9 @@ export async function adicionarCombatente(mesaId: string, cid: string, n: NovoCo
   return c.pos!;
 }
 
+/** Põe (ou, com `null`, tira) uma parede/porta numa aresta, sem regravar as demais (vários cliques seguidos não se atropelam). */
+export const definirParede = (mesaId: string, cid: string, aresta: string, tipo: TipoParede | null) =>
+  updateDoc(refCombate(mesaId, cid), new FieldPath("paredes", aresta), tipo ?? deleteField());
 export const atualizarCombate = (mesaId: string, cid: string, patch: Partial<Omit<Combate, "id">>) => updateDoc(refCombate(mesaId, cid), limpo(patch));
 export const atualizarCombatente = (mesaId: string, cid: string, id: string, patch: Partial<Omit<Combatente, "id">>) => updateDoc(refCombatente(mesaId, cid, id), limpo(patch));
 export const atualizarSegredo = (mesaId: string, cid: string, id: string, patch: Partial<Omit<SegredoCombatente, "id">>) => setDoc(refSegredo(mesaId, cid, id), limpo(patch), { merge: true });

@@ -6,6 +6,8 @@ import { Minus, MoreHorizontal, Plus, Ruler } from "lucide-react";
 import type { Combatente, Efeito, GradeCombate, Posicao, TipoCombatente, Zona } from "@/lib/combate/tipos";
 import { type Atalho } from "@/lib/combate/acessibilidade";
 import { urlImagemValida } from "@/lib/combate/trilha";
+import { arestaDoPonto, extremosDaAresta, type Paredes } from "@/lib/combate/paredes";
+import { faixas, tokenAparece } from "@/lib/combate/visao";
 import { celulasDaZona, corDoDano } from "@/lib/combate/zonas";
 import { usePrefsCombate } from "./prefs";
 import { chave, distanciaMetros, METROS_POR_CELULA, type RegraDiagonal } from "@/lib/regras/dnd5e/grade";
@@ -22,7 +24,7 @@ const celula = (k: string) => { const [col, row] = k.split(",").map(Number); ret
  */
 export default function MapaCombate({
   imagem, grade, combatentes, turnoId, selecionadoId, alvoId, meuUid, aoSelecionar, podeMover, aoMover,
-  terreno, alcance, regra = "livro", metrosPorCelula = METROS_POR_CELULA, pintando, aoAlternarTerreno, ferramentas, maisFerramentas, fixo, mira, zonas, efeitos, seguirPara, ocultarDerrotados, descricao, atalhos,
+  terreno, alcance, regra = "livro", metrosPorCelula = METROS_POR_CELULA, pintando, aoAlternarTerreno, ferramentas, maisFerramentas, fixo, muros, nevoa, mira, zonas, efeitos, seguirPara, ocultarDerrotados, descricao, atalhos,
 }: {
   /** Descrição textual do mapa para leitores de tela (quem está onde, zonas, terreno). */
   descricao?: string;
@@ -55,6 +57,13 @@ export default function MapaCombate({
   maisFerramentas?: React.ReactNode;
   /** Visualização sem interação (pré-visualização da calibração). */
   fixo?: boolean;
+  /**
+   * Paredes e portas (nas arestas da grade). `editando`: o ponteiro pinta arestas (clique ou arraste) e chama `aoEditar` com a chave de cada uma.
+   * `aoAlternarPorta` (mestre): as portas viram botões que abrem e fecham.
+   */
+  muros?: { dados?: Paredes; editando?: boolean; aoEditar?: (aresta: string) => void; aoAlternarPorta?: (aresta: string) => void };
+  /** Névoa de guerra (visão do jogador): `visiveis` = o que o grupo enxerga agora; `explorado` = o que já viu (fica escurecido, sem inimigos). O resto fica em breu. */
+  nevoa?: { visiveis: ReadonlySet<string>; explorado: ReadonlySet<string> };
   /** Regra da casa: monstros derrotados somem do mapa (jogadores continuam à vista). */
   ocultarDerrotados?: boolean;
   /** Zonas persistentes (Névoa, Teia…) desenhadas sobre o mapa. */
@@ -78,11 +87,20 @@ export default function MapaCombate({
   // arrastar token: guarda quem está sendo arrastado e se o próximo clique deve ser ignorado
   const [arrastando, setArrastando] = useState<string | null>(null);
   const ignorarClique = useRef(false);
+  // edição de muros: aresta sob o cursor e as já pintadas no arrasto atual
+  const [arestaHover, setArestaHover] = useState<string | null>(null);
+  const pintandoMuro = useRef<Set<string> | null>(null);
+  const editandoMuros = !fixo && !!muros?.editando;
   const idDescricao = useId();
   const tabuleiro = useRef<HTMLDivElement>(null);
   const prefs = usePrefsCombate();
   const rolagem = useRef<HTMLDivElement>(null);
   const sel = combatentes.find((c) => c.id === selecionadoId) ?? null;
+  const nVis = nevoa?.visiveis;
+  const nExp = nevoa?.explorado;
+  // com névoa, inimigos fora da vista do grupo somem do mapa
+  const noMapa = useMemo(() => (nVis ? combatentes.filter((c) => tokenAparece(c, nVis)) : combatentes), [combatentes, nVis]);
+  const faixasNevoa = useMemo(() => (nVis && nExp ? { breu: faixas(grade, (k) => !nVis.has(k) && !nExp.has(k)), memoria: faixas(grade, (k) => !nVis.has(k) && nExp.has(k)) } : null), [nVis, nExp, grade]);
   const celulasZonas = useMemo(() => (zonas ?? []).map((z) => ({ z, celulas: [...celulasDaZona(z, grade)] })), [zonas, grade]);
   const tremendoChave = (efeitos ?? []).filter((e) => e.tipo === "numero" && e.dano !== "cura" && e.alvoId).map((e) => e.alvoId).join(",");
   // câmera: centraliza o token da vez quando o jogador está com zoom e deixou "seguir a vez" ligado
@@ -116,8 +134,21 @@ export default function MapaCombate({
     return col >= 0 && row >= 0 && col < grade.colunas && row < grade.linhas ? { col, row } : null;
   }
 
+  function arestaDoPonteiro(e: React.PointerEvent | React.MouseEvent): string | null {
+    const r = tabuleiro.current?.getBoundingClientRect();
+    if (!r) return null;
+    return arestaDoPonto(((e.clientX - r.left) / r.width) * grade.colunas - dx, ((e.clientY - r.top) / r.height) * grade.linhas - dy, grade);
+  }
+  function pintarAresta(e: React.PointerEvent) {
+    const k = arestaDoPonteiro(e);
+    setArestaHover((h) => (h === k ? h : k));
+    if (!k || !pintandoMuro.current || pintandoMuro.current.has(k)) return;
+    pintandoMuro.current.add(k);
+    muros?.aoEditar?.(k);
+  }
+
   function aoClicar(e: React.MouseEvent) {
-    if (fixo) return;
+    if (fixo || editandoMuros) return;
     const c = celulaDoPonteiro(e);
     if (ignorarClique.current) { ignorarClique.current = false; return; }
     if (!c) return;
@@ -186,15 +217,16 @@ export default function MapaCombate({
         <div
           ref={tabuleiro}
           className="relative select-none overflow-hidden bg-background"
-          style={{ aspectRatio: `${grade.colunas} / ${grade.linhas}`, width: `${zoom * 100}%`, cursor: pintando || mira || reguaOn ? "crosshair" : movendo ? "pointer" : "default" }}
+          style={{ aspectRatio: `${grade.colunas} / ${grade.linhas}`, width: `${zoom * 100}%`, touchAction: editandoMuros ? "none" : undefined, cursor: pintando || mira || reguaOn || editandoMuros ? "crosshair" : movendo ? "pointer" : "default" }}
           role="application"
           aria-label={`Mapa do combate, ${grade.colunas} por ${grade.linhas} células`}
           aria-describedby={descricao ? idDescricao : undefined}
           onClick={aoClicar}
-          onPointerMove={(e) => { if (!fixo) { const c = celulaDoPonteiro(e); setHover((h) => (h?.col === c?.col && h?.row === c?.row ? h : c)); mira?.aoPassar(c); } }}
-          onPointerUp={aoSoltar}
-          onPointerCancel={() => setArrastando(null)}
-          onPointerLeave={() => { setHover(null); mira?.aoPassar(null); }}
+          onPointerDown={(e) => { if (editandoMuros) { pintandoMuro.current = new Set(); pintarAresta(e); } }}
+          onPointerMove={(e) => { if (editandoMuros) pintarAresta(e); if (!fixo) { const c = celulaDoPonteiro(e); setHover((h) => (h?.col === c?.col && h?.row === c?.row ? h : c)); mira?.aoPassar(c); } }}
+          onPointerUp={(e) => { pintandoMuro.current = null; aoSoltar(e); }}
+          onPointerCancel={() => { pintandoMuro.current = null; setArrastando(null); }}
+          onPointerLeave={() => { setHover(null); setArestaHover(null); pintandoMuro.current = null; mira?.aoPassar(null); }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           {imagem && <img src={imagem} alt="" className="absolute inset-0 h-full w-full object-fill" draggable={false} />}
@@ -214,7 +246,15 @@ export default function MapaCombate({
             {hover && sel?.pos && !fixo && (
               <div className="pointer-events-none absolute rounded-sm ring-2 ring-accent" style={{ left: `${hover.col * largCel}%`, top: `${hover.row * altCel}%`, width: `${largCel * tam}%`, height: `${altCel * tam}%` }} />
             )}
-            <CamadaTokens combatentes={combatentes} turnoId={turnoId} selecionadoId={selecionadoId} alvoId={alvoId ?? null} meuUid={meuUid} fixo={!!fixo} ocultarDerrotados={!!ocultarDerrotados} largCel={largCel} altCel={altCel} tremorAtivo={!prefs.reduzido} tremendoChave={tremendoChave} aoSelecionar={aoSelecionar} moveisChave={moveisChave} aoComecarArrasto={reguaOn || mira || pintando ? undefined : setArrastando} />
+            <CamadaTokens combatentes={noMapa} turnoId={turnoId} selecionadoId={selecionadoId} alvoId={alvoId ?? null} meuUid={meuUid} fixo={!!fixo} ocultarDerrotados={!!ocultarDerrotados} largCel={largCel} altCel={altCel} tremorAtivo={!prefs.reduzido} tremendoChave={tremendoChave} aoSelecionar={aoSelecionar} moveisChave={moveisChave} aoComecarArrasto={reguaOn || mira || pintando || editandoMuros ? undefined : setArrastando} />
+            {muros?.dados && Object.keys(muros.dados).length > 0 && <CamadaMuros dados={muros.dados} colunas={grade.colunas} linhas={grade.linhas} largCel={largCel} altCel={altCel} aoAlternarPorta={editandoMuros ? undefined : muros.aoAlternarPorta} />}
+            {faixasNevoa && (
+              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${grade.colunas} ${grade.linhas}`} preserveAspectRatio="none" aria-hidden>
+                {faixasNevoa.memoria.map((f) => <rect key={`n${f.col},${f.row}`} x={f.col} y={f.row} width={f.larg} height={1} fill="#000" fillOpacity={0.55} />)}
+                {faixasNevoa.breu.map((f) => <rect key={`b${f.col},${f.row}`} x={f.col - 0.01} y={f.row - 0.01} width={f.larg + 0.02} height={1.02} fill="#000" />)}
+              </svg>
+            )}
+            {editandoMuros && arestaHover && <DestaqueAresta aresta={arestaHover} colunas={grade.colunas} linhas={grade.linhas} />}
             {reguaOn && reguaA && reguaFim && (
               <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${grade.colunas} ${grade.linhas}`} preserveAspectRatio="none" aria-hidden>
                 <line x1={reguaA.col + 0.5} y1={reguaA.row + 0.5} x2={reguaFim.col + 0.5} y2={reguaFim.row + 0.5} stroke="var(--gold)" strokeWidth={0.12} strokeDasharray="0.3 0.2" vectorEffect="non-scaling-stroke" style={{ strokeWidth: 2 }} />
@@ -230,6 +270,7 @@ export default function MapaCombate({
       {!fixo && (
         <p className="mt-2 text-center text-xs text-muted" aria-live="polite">
           {mira ? "Mirando a magia: mova o cursor para ver a área e toque para fixá-la."
+            : editandoMuros ? "Modo paredes: toque ou arraste sobre as bordas das células para desenhar (ou apagar) paredes e portas."
             : pintando ? "Modo terreno: toque numa célula para marcar ou desmarcar terreno difícil."
             : sel ? (movendo ? `${sel.nome}: toque numa célula ${alcance ? "verde " : ""}para mover.` : `${sel.nome} selecionado.`) : "Toque num token para selecioná-lo; a régua mostra a distância até onde você aponta."}
         </p>
@@ -251,6 +292,38 @@ const CamadaTerreno = memo(function CamadaTerreno({ terreno, largCel, altCel }: 
     return <div key={`t${k}`} className="pointer-events-none absolute" title="Terreno difícil" style={{ left: `${c.col * largCel}%`, top: `${c.row * altCel}%`, width: `${largCel}%`, height: `${altCel}%`, background: "repeating-linear-gradient(45deg, color-mix(in srgb, var(--warn) 35%, transparent) 0 4px, transparent 4px 8px)" }} />;
   })}</>;
 }, (a, b) => a.largCel === b.largCel && a.altCel === b.altCel && a.terreno.size === b.terreno.size && [...a.terreno].every((k) => b.terreno.has(k)));
+
+/** Paredes e portas: linhas sobre as arestas; com `aoAlternarPorta`, cada porta é um botão que abre/fecha. Memoizada (o cursor não a redesenha). */
+const CamadaMuros = memo(function CamadaMuros({ dados, colunas, linhas, largCel, altCel, aoAlternarPorta }: { dados: Paredes; colunas: number; linhas: number; largCel: number; altCel: number; aoAlternarPorta?: (aresta: string) => void }) {
+  const itens = Object.entries(dados).flatMap(([k, tipo]) => { const e = extremosDaAresta(k); return e ? [{ k, tipo, ...e }] : []; });
+  return (
+    <>
+      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${colunas} ${linhas}`} preserveAspectRatio="none" aria-hidden>
+        {itens.map(({ k, tipo, x1, y1, x2, y2 }) => (
+          <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} vectorEffect="non-scaling-stroke" strokeLinecap="round"
+            stroke={tipo === "parede" ? "var(--foreground)" : tipo === "porta" ? "var(--warn)" : "var(--ok)"}
+            strokeDasharray={tipo === "aberta" ? "4 4" : undefined} style={{ strokeWidth: tipo === "parede" ? 4 : 3 }} />
+        ))}
+      </svg>
+      {aoAlternarPorta && itens.filter((i) => i.tipo !== "parede").map(({ k, tipo, x1, y1, x2, y2 }) => (
+        <button key={k} type="button" onClick={(e) => { e.stopPropagation(); aoAlternarPorta(k); }} aria-label={tipo === "porta" ? "Abrir porta" : "Fechar porta"} title={tipo === "porta" ? "Porta fechada: toque para abrir" : "Porta aberta: toque para fechar"}
+          className="absolute -translate-x-1/2 -translate-y-1/2 rounded-sm border border-warn bg-card/80 hover:bg-warn/30"
+          style={{ left: `${((x1 + x2) / 2) * largCel}%`, top: `${((y1 + y2) / 2) * altCel}%`, width: "min(1.1rem, 60%)", height: "min(1.1rem, 60%)", minWidth: 10, minHeight: 10 }} />
+      ))}
+    </>
+  );
+});
+
+/** Aresta sob o cursor no modo de edição. */
+function DestaqueAresta({ aresta, colunas, linhas }: { aresta: string; colunas: number; linhas: number }) {
+  const e = extremosDaAresta(aresta);
+  if (!e) return null;
+  return (
+    <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${colunas} ${linhas}`} preserveAspectRatio="none" aria-hidden>
+      <line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} stroke="var(--accent)" vectorEffect="non-scaling-stroke" strokeLinecap="round" style={{ strokeWidth: 5 }} opacity={0.7} />
+    </svg>
+  );
+}
 
 /** Tokens do mapa: memoizados para o ponteiro passando pelas células (hover) não redesenhar 40 tokens a cada movimento. */
 const CamadaTokens = memo(function CamadaTokens({ combatentes, turnoId, selecionadoId, alvoId, meuUid, fixo, ocultarDerrotados, largCel, altCel, tremorAtivo, tremendoChave, aoSelecionar, moveisChave, aoComecarArrasto }: {

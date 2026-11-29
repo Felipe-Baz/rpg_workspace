@@ -1,30 +1,33 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { Save, Swords, Trash2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { db } from "@/lib/firebase";
-import { criarCombate, type NovoCombatente } from "@/lib/combate/combates";
-import { excluirEncontro, salvarEncontro, useEncontros } from "@/lib/combate/encontros";
+import { criarCombate, posicaoInicial, type NovoCombatente } from "@/lib/combate/combates";
+import { excluirEncontro, salvarEncontro, useEncontros, type EntradaPlano } from "@/lib/combate/encontros";
 import { COLUNAS_MAX, COLUNAS_MIN, gradeParaImagem } from "@/lib/combate/mapa";
-import { GRADE_PADRAO, MAX_COMBATENTES, type GradeCombate, type TipoCombatente } from "@/lib/combate/tipos";
+import { GRADE_PADRAO, MAX_COMBATENTES, type Combatente, type GradeCombate, type Posicao, type TipoCombatente } from "@/lib/combate/tipos";
 import { carregarCena } from "@/lib/cena/cenas";
 import { useFichas } from "@/lib/fichas";
 import { useMapasMestre } from "@/lib/mapas";
 import type { Mesa } from "@/lib/mesas";
 import { ROTULO_DIFICULDADE, avaliarEncontro } from "@/lib/regras/dnd5e/encontro";
-import { deslocamentoEmMetros, tamanhoEmCelulas } from "@/lib/regras/dnd5e/grade";
+import { cabeNaGrade, celulasOcupadas, chave as chaveCelula, deslocamentoEmMetros, pegada, tamanhoEmCelulas } from "@/lib/regras/dnd5e/grade";
 import { iniciativaDoMonstro, pvDoMonstro, type Monstro } from "@/lib/regras/dnd5e/monstros";
 import Dialog from "../ui/Dialog";
 import { toast } from "../ui/Toasts";
 import { campo } from "../telas/Titulo";
 import BuscaMonstros, { EtiquetaDificuldade, dificuldadeSozinho } from "./BuscaMonstros";
 import MapaCombate from "./MapaCombate";
+import FerramentasMuros, { tipoDaFerramenta, type FerramentaMuro } from "./FerramentasMuros";
+import { celulasVisiveis, fontesDeVisao } from "@/lib/combate/visao";
+import { MAX_PAREDES, sanearParedes, type Paredes } from "@/lib/combate/paredes";
 import { useMonstros } from "./useMonstros";
 
-type Entrada = { chave: string; nome: string; tipo: TipoCombatente; qtd: number; pv: string; ca: string; bonus: string; monstroId?: string };
-const LIMITE_IMAGEM = 950_000; // o combate é um documento do Firestore (limite de 1 MB)
+type Entrada = EntradaPlano;
+const LIMITE_IMAGEM = 900_000; // o combate é um documento do Firestore (limite de 1 MB)
 const MANUAL = "__manual__";
 const COR_DIFICULDADE = { trivial: "text-muted", facil: "text-ok", media: "text-gold", dificil: "text-warn", mortal: "text-danger" } as const;
 
@@ -36,8 +39,11 @@ const medir = (src: string) => new Promise<{ w: number; h: number }>((ok) => {
   i.src = src;
 });
 
-/** Preparo do combate (mestre): mapa, jogadores, inimigos (bestiário, fichas ou avulsos), dificuldade e encontros salvos. */
-export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Mesa; aoFechar: () => void; aoCriado: () => void }) {
+/**
+ * Preparo do combate (mestre): mapa, jogadores, inimigos (bestiário, fichas ou avulsos), posições iniciais, terreno, dificuldade e batalhas planejadas.
+ * Em `modo="planejar"` o botão principal salva o plano (sem criar combate); `planoId` abre um plano já salvo.
+ */
+export default function PrepararCombate({ mesa, aoFechar, aoCriado, modo = "iniciar", planoId }: { mesa: Mesa; aoFechar: () => void; aoCriado: () => void; modo?: "iniciar" | "planejar"; planoId?: string }) {
   const { user } = useAuth();
   const { mapas } = useMapasMestre(mesa.id, true);
   const { fichas } = useFichas(mesa.id, user?.uid ?? "", true, true);
@@ -56,6 +62,17 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
   const [entradas, setEntradas] = useState<Entrada[]>([]);
   const [pvModo, setPvModo] = useState<"media" | "rolagem">("media");
   const [nomeEncontro, setNomeEncontro] = useState("");
+  const [notas, setNotas] = useState("");
+  const [encontroId, setEncontroId] = useState<string | undefined>(planoId);
+  const [posicoes, setPosicoes] = useState<Record<string, Posicao>>({});
+  const [terreno, setTerreno] = useState<string[]>([]);
+  const [pintando, setPintando] = useState(false);
+  const [paredes, setParedes] = useState<Paredes>({});
+  const [nevoa, setNevoa] = useState(true);
+  const [verPrevia, setVerPrevia] = useState(false);
+  const [muro, setMuro] = useState<FerramentaMuro | null>(null);
+  const [selecionado, setSelecionado] = useState<string | null>(null);
+  const planoCarregado = useRef(false);
   const [niveis, setNiveis] = useState<Record<string, number>>({});
   const [ocupado, setOcupado] = useState(false);
 
@@ -93,6 +110,46 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
   const niveisDoGrupo = participantes.map((j) => niveis[j.uid!] ?? 1);
   const avaliacao = avaliarEncontro(xps, niveisDoGrupo);
 
+  // prévia do mapa: cada criatura/jogador vira um token; quem não foi posicionado ocupa o primeiro lugar livre do lado dele
+  const uidsParticipantes = participantes.map((j) => j.uid).join(",");
+  const previa = useMemo<Combatente[]>(() => {
+    const base = (id: string, tipo: TipoCombatente, nome: string, tam: number, extra: Partial<Combatente> = {}) => ({ id, tipo, nome, tam, iniciativa: null, desempate: 0, pos: null, condicoes: [], faixa: "ileso", visivel: true, derrotado: false, surpreso: false, ...extra }) as Combatente;
+    const lista: Combatente[] = [
+      ...participantes.map((j) => base(`j:${j.uid}`, "jogador", j.personagem || j.nome || "Jogador", 1)),
+      ...entradas.flatMap((e) => { const m = e.monstroId ? porId.get(e.monstroId) : undefined; return Array.from({ length: e.qtd }, (_, i) => base(`e:${e.chave}:${i}`, e.tipo, e.qtd > 1 ? `${e.nome || "?"} ${i + 1}` : e.nome || "?", m ? tamanhoEmCelulas(m.tamanho) : 1, { monstroId: e.monstroId })); }),
+    ];
+    const ocupadas = new Set<string>();
+    const fixas = new Map<string, Posicao>();
+    for (const c of lista) { const p = posicoes[c.id]; if (p && cabeNaGrade(p, c.tam ?? 1, grade) && !pegada(p, c.tam ?? 1).some((x) => ocupadas.has(chaveCelula(x)))) { fixas.set(c.id, p); for (const x of pegada(p, c.tam ?? 1)) ocupadas.add(chaveCelula(x)); } }
+    return lista.map((c) => {
+      const p = fixas.get(c.id) ?? posicaoInicial(c.tipo, ocupadas, grade, c.tam ?? 1);
+      if (!fixas.has(c.id)) for (const x of pegada(p, c.tam ?? 1)) ocupadas.add(chaveCelula(x));
+      return { ...c, pos: p };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uidsParticipantes, entradas, posicoes, porId, grade.colunas, grade.linhas]);
+
+  /** O mestre põe o token em qualquer célula livre (na preparação não há custo de movimento). */
+  // prévia: o que os jogadores veem ao começar (visão do grupo pelas posições e paredes atuais, sem memória)
+  const visaoPrevia = useMemo(() => { if (!verPrevia) return undefined; const v = celulasVisiveis(fontesDeVisao(previa), grade, paredes); return { visiveis: v, explorado: v }; }, [verPrevia, previa, grade, paredes]);
+  function posicionar(c: Combatente, pos: Posicao) {
+    const tam = c.tam ?? 1;
+    if (!cabeNaGrade(pos, tam, grade)) return toast("O token não cabe aí.", "erro");
+    const ocupadas = celulasOcupadas(previa.filter((o) => o.id !== c.id));
+    if (pegada(pos, tam).some((x) => ocupadas.has(chaveCelula(x)))) return toast("Já há alguém nessa célula.", "erro");
+    setPosicoes((p) => ({ ...p, [c.id]: pos }));
+  }
+  function editarMuro(aresta: string) {
+    if (!muro) return;
+    const novo = tipoDaFerramenta(muro);
+    setParedes((p) => {
+      if (novo === null) return aresta in p ? Object.fromEntries(Object.entries(p).filter(([k]) => k !== aresta)) : p;
+      if (p[aresta] === novo || (!(aresta in p) && Object.keys(p).length >= MAX_PAREDES)) return p;
+      return { ...p, [aresta]: novo };
+    });
+  }
+  const alternarTerreno = (c: Posicao) => setTerreno((t) => { const k = chaveCelula(c); return t.includes(k) ? t.filter((x) => x !== k) : [...t, k]; });
+
   function adicionarMonstro(m: Monstro) {
     setEntradas((l) => {
       const igual = l.find((e) => e.monstroId === m.id);
@@ -109,31 +166,69 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
   function carregarEncontro(id: string) {
     const enc = encontros.find((e) => e.id === id);
     if (!enc) return;
-    setEntradas(enc.itens.flatMap((i) => { const m = porId.get(i.monstroId); return m ? [{ chave: crypto.randomUUID(), nome: m.nome, tipo: "monstro" as const, qtd: i.qtd, pv: String(m.pv), ca: String(m.ca), bonus: String(iniciativaDoMonstro(m)), monstroId: m.id }] : []; }));
+    setEncontroId(enc.id);
     setNomeEncontro(enc.nome);
+    setNotas(enc.notas ?? "");
+    const pl = enc.plano;
+    if (pl) {
+      setEntradas(pl.entradas.map((e) => ({ ...e })));
+      setMapaId(pl.mapaId ?? "");
+      if (pl.colunas) setColunas(pl.colunas);
+      setDesloc(pl.desloc ?? { x: 0, y: 0 });
+      setPosicoes(pl.posicoes ?? {});
+      setTerreno(pl.terreno ?? []);
+      setParedes(pl.paredes ?? {});
+      setNevoa(pl.nevoa !== false);
+      setFora(pl.fora ?? []);
+      setPvModo(pl.pvModo ?? "media");
+    } else {
+      setEntradas(enc.itens.flatMap((i) => { const m = porId.get(i.monstroId); return m ? [{ chave: crypto.randomUUID(), nome: m.nome, tipo: "monstro" as const, qtd: i.qtd, pv: String(m.pv), ca: String(m.ca), bonus: String(iniciativaDoMonstro(m)), monstroId: m.id }] : []; }));
+      setPosicoes({}); setTerreno([]); setParedes({});
+    }
+    setSelecionado(null);
   }
-  async function guardarEncontro() {
+  // abre um plano salvo assim que a lista (e o bestiário) chegam
+  useEffect(() => {
+    if (!planoId || planoCarregado.current || !bestiarioOk || !encontros.some((e) => e.id === planoId)) return;
+    planoCarregado.current = true;
+    carregarEncontro(planoId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planoId, encontros, bestiarioOk]);
+
+  /** Salva (ou atualiza) a batalha planejada: mapa, quem entra, onde começa cada um, terreno e notas. */
+  async function guardarEncontro(comoNovo = false): Promise<boolean> {
+    if (!entradas.length && !terreno.length && !Object.keys(paredes).length) { toast("Adicione inimigos ou marque o terreno para salvar o plano.", "erro"); return false; }
     const itens = entradas.filter((e) => e.monstroId).map((e) => ({ monstroId: e.monstroId!, qtd: e.qtd }));
-    if (!itens.length) return toast("Adicione monstros do bestiário para salvar o encontro.", "erro");
-    try { await salvarEncontro(mesa.id, { nome: nomeEncontro, itens, notas: "" }); toast("Encontro salvo."); } catch { toast("Não foi possível salvar o encontro.", "erro"); }
+    const posicoesPlano = Object.fromEntries(previa.filter((c) => c.pos).map((c) => [c.id, c.pos!]));
+    try {
+      const id = await salvarEncontro(mesa.id, {
+        ...(encontroId && !comoNovo ? { id: encontroId } : {}), nome: nomeEncontro, itens, notas,
+        plano: { mapaId: mapaId || undefined, colunas, desloc: desloc.x || desloc.y ? desloc : undefined, entradas, posicoes: posicoesPlano, terreno, paredes, nevoa, fora, pvModo },
+      });
+      setEncontroId(id);
+      toast("Plano da batalha salvo.");
+      return true;
+    } catch { toast("Não foi possível salvar o plano.", "erro"); return false; }
   }
+  async function guardarEFechar() { if (await guardarEncontro()) aoFechar(); }
 
   async function iniciar() {
     if (total > MAX_COMBATENTES) return toast(`No máximo ${MAX_COMBATENTES} combatentes.`, "erro");
     if (mapa && mapa.imagem.length > LIMITE_IMAGEM) return toast("A imagem deste mapa é grande demais para o combate. Reduza-a em Mapas.", "erro");
     setOcupado(true);
-    const iniciais: NovoCombatente[] = participantes.map((j) => ({ tipo: "jogador", nome: j.personagem || j.nome || "Jogador", uid: j.uid, iniciativa: null, desempate: 0 }));
+    const posDe = (id: string) => previa.find((c) => c.id === id)?.pos ?? undefined;
+    const iniciais: NovoCombatente[] = participantes.map((j) => ({ tipo: "jogador", nome: j.personagem || j.nome || "Jogador", uid: j.uid, iniciativa: null, desempate: 0, pos: posDe(`j:${j.uid}`) }));
     for (const e of entradas) {
       const nome = e.nome.trim();
       if (!nome) continue;
       const m = e.monstroId ? porId.get(e.monstroId) : undefined;
       for (let i = 0; i < e.qtd; i++) {
         const pvMax = m ? pvDoMonstro(m, pvModo) : Math.max(0, Math.trunc(Number(e.pv)) || 0); // cada criatura rola os próprios PV
-        iniciais.push({ tipo: e.tipo, nome: e.qtd > 1 ? `${nome} ${i + 1}` : nome, monstroId: e.monstroId, ...(m ? { tam: tamanhoEmCelulas(m.tamanho), velocidade: deslocamentoEmMetros(m.deslocamento) } : {}), iniciativa: null, desempate: Math.trunc(Number(e.bonus)) || 0, segredo: { pvAtual: pvMax, pvMax, ca: Math.trunc(Number(e.ca)) || 10 } });
+        iniciais.push({ tipo: e.tipo, nome: e.qtd > 1 ? `${nome} ${i + 1}` : nome, monstroId: e.monstroId, ...(m ? { tam: tamanhoEmCelulas(m.tamanho), velocidade: deslocamentoEmMetros(m.deslocamento) } : {}), iniciativa: null, desempate: Math.trunc(Number(e.bonus)) || 0, pos: posDe(`e:${e.chave}:${i}`), segredo: { pvAtual: pvMax, pvMax, ca: Math.trunc(Number(e.ca)) || 10 } });
       }
     }
     try {
-      await criarCombate(mesa.id, iniciais, { grade, mapa: mapa ? { mapaId: mapa.id, nome: mapa.nome, imagem: mapa.imagem } : undefined });
+      await criarCombate(mesa.id, iniciais, { grade, terreno, paredes: sanearParedes(paredes, grade), nevoa, mapa: mapa ? { mapaId: mapa.id, nome: mapa.nome, imagem: mapa.imagem } : undefined });
       toast("Combate criado. Os jogadores foram levados para a tela de combate.");
       aoCriado();
     } catch {
@@ -142,9 +237,10 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
     }
   }
 
+  const planoDica = modo === "planejar" ? "Nada é criado agora: o plano fica salvo na lista de batalhas." : "";
   const titulo = "text-xs font-semibold uppercase tracking-[0.2em] text-gold";
   return (
-    <Dialog titulo="Preparar combate" onClose={aoFechar} largura="max-w-3xl">
+    <Dialog titulo={modo === "planejar" ? "Planejar batalha" : "Preparar combate"} onClose={aoFechar} largura="max-w-3xl">
       <div className="space-y-5 text-sm">
         <section className="space-y-2">
           <h3 className={titulo}>Mapa</h3>
@@ -260,20 +356,37 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
         </section>
 
         <section className="space-y-2">
-          <h3 className={titulo}>Encontros salvos</h3>
+          <h3 className={titulo}>Posições, terreno e paredes</h3>
+          <p className="text-xs text-muted">Toque num token e depois na célula (ou arraste) para decidir onde cada um começa. Com Parede ou Porta ligadas, toque ou arraste nas bordas das células para desenhar. {planoDica}</p>
+          <MapaCombate
+            imagem={mapa?.imagem} grade={grade} combatentes={previa} turnoId={null} selecionadoId={selecionado} aoSelecionar={setSelecionado}
+            podeMover={() => true} aoMover={posicionar} terreno={new Set(terreno)} pintando={pintando} aoAlternarTerreno={alternarTerreno}
+            muros={{ dados: paredes, editando: !!muro, aoEditar: editarMuro }} nevoa={visaoPrevia}
+            ferramentas={<><button type="button" onClick={() => { setPintando(!pintando); setMuro(null); }} aria-pressed={pintando} className={`rounded-md border px-2.5 py-1.5 ${pintando ? "border-warn bg-warn/15 text-warn" : "border-border hover:border-accent-hover"}`}>Terreno difícil</button><FerramentasMuros valor={muro} aoMudar={(f) => { setMuro(f); if (f) setPintando(false); }} /><button type="button" onClick={() => setVerPrevia((v) => !v)} aria-pressed={verPrevia} title="Mostra o mapa como os jogadores o veem ao começar: só o que o grupo enxerga; inimigos fora da vista somem" className={`rounded-md border px-2.5 py-1.5 ${verPrevia ? "border-accent bg-accent/15 text-accent-soft" : "border-border hover:border-accent-hover"}`}>Prévia dos jogadores</button></>}
+          />
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={nevoa} onChange={(e) => setNevoa(e.target.checked)} /> Névoa de guerra: os jogadores só veem o que o grupo enxerga pelas paredes e portas</label>
+          {terreno.length > 0 && <button type="button" onClick={() => setTerreno([])} className="mr-3 text-xs text-muted hover:text-danger">Limpar terreno ({terreno.length} células)</button>}
+          {Object.keys(paredes).length > 0 && <button type="button" onClick={() => setParedes({})} className="text-xs text-muted hover:text-danger">Limpar paredes e portas ({Object.keys(paredes).length})</button>}
+        </section>
+
+        <section className="space-y-2">
+          <h3 className={titulo}>Batalhas planejadas</h3>
+          <p className="text-xs text-muted">Salve o mapa, quem entra, as posições, o terreno e suas notas para começar essa batalha depois.</p>
+          <textarea value={notas} onChange={(e) => setNotas(e.target.value)} maxLength={2000} rows={3} placeholder="Notas da batalha (só você vê): objetivo, táticas, reforços, o que acontece se…" aria-label="Notas da batalha" className={campo} />
           <div className="flex flex-wrap gap-2">
             <select value="" onChange={(e) => carregarEncontro(e.target.value)} aria-label="Carregar encontro salvo" className={`${campo} min-w-0 flex-1`}>
-              <option value="">{encontros.length ? "Carregar um encontro salvo…" : "Nenhum encontro salvo ainda"}</option>
+              <option value="">{encontros.length ? "Carregar uma batalha salva…" : "Nenhuma batalha salva ainda"}</option>
               {encontros.map((e) => <option key={e.id} value={e.id}>{e.nome} ({e.itens.reduce((s, i) => s + i.qtd, 0)})</option>)}
             </select>
-            <input value={nomeEncontro} onChange={(e) => setNomeEncontro(e.target.value)} placeholder="Nome do encontro" aria-label="Nome do encontro" className={`${campo} w-44`} />
-            <button onClick={guardarEncontro} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 hover:border-accent-hover"><Save size={14} /> Salvar</button>
+            <input value={nomeEncontro} onChange={(e) => setNomeEncontro(e.target.value)} placeholder="Nome da batalha" aria-label="Nome da batalha" className={`${campo} w-44`} />
+            <button onClick={() => void guardarEncontro()} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 hover:border-accent-hover"><Save size={14} /> {encontroId ? "Atualizar" : "Salvar"}</button>
+            {encontroId && <button onClick={() => void guardarEncontro(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 hover:border-accent-hover">Salvar como nova</button>}
           </div>
           {encontros.length > 0 && (
             <ul className="flex flex-wrap gap-1.5 text-xs">
               {encontros.map((e) => (
                 <li key={e.id} className="flex items-center gap-1 rounded-full border border-border px-2.5 py-0.5">
-                  {e.nome}<button onClick={() => excluirEncontro(mesa.id, e.id)} aria-label={`Excluir encontro ${e.nome}`} className="text-muted hover:text-danger"><Trash2 size={11} /></button>
+                  {e.nome}<button onClick={() => { if (e.id === encontroId) setEncontroId(undefined); void excluirEncontro(mesa.id, e.id); }} aria-label={`Excluir batalha ${e.nome}`} className="text-muted hover:text-danger"><Trash2 size={11} /></button>
                 </li>
               ))}
             </ul>
@@ -284,7 +397,11 @@ export default function PrepararCombate({ mesa, aoFechar, aoCriado }: { mesa: Me
           <span className="text-xs text-muted">{total} combatente(s){total > MAX_COMBATENTES && <strong className="ml-1 text-danger">acima do limite de {MAX_COMBATENTES}</strong>}</span>
           <span className="flex gap-2">
             <button onClick={aoFechar} className="rounded-lg px-4 py-2 text-muted hover:text-foreground">Cancelar</button>
-            <button onClick={iniciar} disabled={ocupado || total > MAX_COMBATENTES} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white hover:bg-accent-strong disabled:opacity-60"><Swords size={15} /> {ocupado ? "Criando…" : "Iniciar combate"}</button>
+            {modo === "planejar" ? (
+              <button onClick={() => void guardarEFechar()} disabled={total > MAX_COMBATENTES} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white hover:bg-accent-strong disabled:opacity-60"><Save size={15} /> Salvar plano</button>
+            ) : (
+              <button onClick={iniciar} disabled={ocupado || total > MAX_COMBATENTES} className="inline-flex items-center gap-2 rounded-lg bg-accent px-4 py-2 font-semibold text-white hover:bg-accent-strong disabled:opacity-60"><Swords size={15} /> {ocupado ? "Criando…" : "Iniciar combate"}</button>
+            )}
           </span>
         </div>
       </div>

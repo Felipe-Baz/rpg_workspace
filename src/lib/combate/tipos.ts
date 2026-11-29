@@ -6,6 +6,8 @@ export type TipoCombatente = "jogador" | "monstro" | "npc" | "aliado" | "objeto"
 /** O que o jogador vê da saúde de um combatente que não é dele (o PV exato fica só com o mestre). */
 export type FaixaSaude = "ileso" | "ferido" | "grave" | "morrendo" | "derrotado";
 
+import type { Paredes } from "./paredes";
+
 export type Posicao = { col: number; row: number };
 /** `desloc`: deslocamento da grade sobre a imagem, em fração de célula (0–1) para a direita e para baixo (calibração). */
 export type GradeCombate = { colunas: number; linhas: number; desloc?: { x: number; y: number } };
@@ -24,6 +26,10 @@ export type Combate = {
   mapa?: { mapaId: string; nome: string; imagem: string };
   /** Terreno difícil marcado pelo mestre: células "col,row" (cada célula entrada custa o dobro do movimento). */
   terreno?: string[];
+  /** Paredes e portas nas arestas da grade (ver `paredes.ts`); só o mestre grava. Base para luz e visão. */
+  paredes?: Paredes;
+  /** Névoa de guerra ligada pelo mestre: os jogadores só veem o que o grupo enxerga (ver `visao.ts`) e o que já explorou. */
+  nevoa?: boolean;
   /** Como contar diagonais na medição e no movimento (padrão: regra do livro). */
   regra?: "livro" | "5-10-5" | "euclidiana";
   /** Regras da casa deste combate (ver `automacao.ts`). */

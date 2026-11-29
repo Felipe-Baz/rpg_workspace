@@ -5,10 +5,13 @@ import { prepararToken } from "@/lib/combate/prepararToken";
 import { alcanceDoCombatente, movimentoRestante } from "@/lib/combate/alcance";
 import { ECONOMIA_NOVA, ROTULO_EFEITO, ameacasAoSair, recarregar, reinicioDoTurno } from "@/lib/regras/dnd5e/acoes";
 import { deslocamentoEmMetros, METROS_POR_CELULA, cabeNaGrade, celulasOcupadas, chave, pegada, tamanhoEmCelulas, type RegraDiagonal } from "@/lib/regras/dnd5e/grade";
-import { ChevronLeft, ChevronRight, Dices, EyeOff, Flag, ImagePlus, Play, Plus, MoreVertical, Settings2, Skull, Swords, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ClipboardList, Dices, EyeOff, Flag, ImagePlus, Pencil, Play, Plus, MoreVertical, Settings2, Skull, Swords, Trash2, X } from "lucide-react";
 import { atualizarEstadoDaFicha } from "@/lib/fichaPersonagem";
-import { adicionarCombatente, registrarEvento, atualizarCombate, atualizarCombatente, atualizarSegredo, moverToken, removerCombatente, useCombateAtivo } from "@/lib/combate/combates";
+import { adicionarCombatente, definirParede, registrarEvento, atualizarCombate, atualizarCombatente, atualizarSegredo, moverToken, removerCombatente, useCombateAtivo } from "@/lib/combate/combates";
 import PrepararCombate from "../combate/PrepararCombate";
+import FerramentasMuros, { tipoDaFerramenta, type FerramentaMuro } from "../combate/FerramentasMuros";
+import { MAX_PAREDES, alternarPorta } from "@/lib/combate/paredes";
+import { excluirEncontro, useEncontros } from "@/lib/combate/encontros";
 import { MAX_COMBATENTES, type Combate, type Combatente, type TipoCombatente } from "@/lib/combate/tipos";
 import { nativaLigada } from "@/lib/extensoes/nativas";
 import { CONDICOES } from "@/lib/regras/dnd5e/combate";
@@ -61,8 +64,10 @@ export default function TelaCombateMestre() {
   const ligada = nativaLigada(mesa, "tracking-de-combate");
   const { combate, combatentes, segredos, carregado } = useCombateAtivo(mesa.id, true, ligada);
   const [selecionado, setSelecionado] = useState<string | null>(null);
-  const [preparo, setPreparo] = useState(false);
+  const [preparo, setPreparo] = useState<{ modo: "iniciar" | "planejar"; planoId?: string } | null>(null);
+  const { encontros } = useEncontros(mesa.id, ligada);
   const [pintando, setPintando] = useState(false);
+  const [muro, setMuro] = useState<FerramentaMuro | null>(null);
   const [infos, setInfos] = useState<Record<string, InfoJogador>>({});
   const informar = useCallback((uid: string, i: InfoJogador) => setInfos((x) => (x[uid]?.dados === i.dados && x[uid]?.linha === i.linha ? x : { ...x, [uid]: i })), []);
   const ordem = useMemo(() => ordenarIniciativa(combatentes), [combatentes]);
@@ -90,18 +95,43 @@ export default function TelaCombateMestre() {
     return (
       <>
         <Titulo titulo="Combate" texto="Mapa, iniciativa, turnos, PV e condições em tempo real para a mesa toda." />
-        {preparo && <PrepararCombate mesa={mesa} aoFechar={() => setPreparo(false)} aoCriado={() => setPreparo(false)} />}
+        {preparo && <PrepararCombate key={`${preparo.modo}:${preparo.planoId ?? ""}`} mesa={mesa} modo={preparo.modo} planoId={preparo.planoId} aoFechar={() => setPreparo(null)} aoCriado={() => setPreparo(null)} />}
         <Aviso>
           Nenhum combate em andamento.
           <span className="mt-4 flex justify-center">
-            <button className={botaoPrimario} onClick={() => setPreparo(true)}>
-              <Swords size={16} /> Iniciar combate
-            </button>
+            <span className="flex flex-wrap justify-center gap-2">
+              <button className={botaoPrimario} onClick={() => setPreparo({ modo: "iniciar" })}>
+                <Swords size={16} /> Iniciar combate
+              </button>
+              <button className={botao} onClick={() => setPreparo({ modo: "planejar" })}>
+                <ClipboardList size={16} /> Planejar batalha
+              </button>
+            </span>
           </span>
           <span className="mt-2 block text-xs">{quantos ? `Você escolhe o mapa, os jogadores e os inimigos antes de começar.` : "Nenhum jogador assumiu um personagem ainda; você pode adicionar combatentes depois."}</span>
         </Aviso>
         <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
           <BauDoGrupo mesaId={mesa.id} habilitado jogadores={mesa.jogadores.filter((j) => j.uid).map((j) => ({ uid: j.uid!, nome: j.personagem || j.nome }))} />
+          <Cartao titulo="Batalhas planejadas">
+            {encontros.length === 0 ? <p className="text-sm text-muted">Nenhuma batalha planejada. Use &quot;Planejar batalha&quot; para deixar mapa, inimigos, posições e notas prontos antes da sessão.</p> : (
+              <ul className="space-y-2">
+                {encontros.map((e) => {
+                  const qtd = e.plano ? e.plano.entradas.reduce((t, x) => t + x.qtd, 0) : e.itens.reduce((t, x) => t + x.qtd, 0);
+                  return (
+                    <li key={e.id} className="rounded-lg border border-border px-3 py-2 text-sm">
+                      <p className="flex flex-wrap items-center gap-2"><strong className="min-w-0 flex-1 truncate">{e.nome}</strong><span className="text-xs text-muted">{qtd} inimigo(s){e.plano?.mapaId ? " · com mapa" : ""}</span></p>
+                      {e.notas && <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-muted">{e.notas}</p>}
+                      <span className="mt-2 flex flex-wrap gap-2">
+                        <button className={botaoPrimario} onClick={() => setPreparo({ modo: "iniciar", planoId: e.id })}><Swords size={14} /> Iniciar</button>
+                        <button className={botao} onClick={() => setPreparo({ modo: "planejar", planoId: e.id })}><Pencil size={14} /> Editar</button>
+                        <button className={`${botao} text-danger`} aria-label={`Excluir batalha ${e.nome}`} onClick={async () => { if (await confirmar({ perigo: true, titulo: "Excluir batalha planejada", texto: `“${e.nome}” será apagada.`, confirmar: "Excluir" })) excluirEncontro(mesa.id, e.id).catch(erro("Não foi possível excluir.")); }}><Trash2 size={14} /></button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Cartao>
           <Cartao titulo="Combates anteriores">
             {anteriores.length === 0 ? <p className="text-sm text-muted">Nenhum combate encerrado ainda.</p> : (
               <ul className="space-y-2">
@@ -181,6 +211,19 @@ export default function TelaCombateMestre() {
     criarZona(mesa.id, cid, { ...resto, origem: direcional ? origemZona! : c, ...(direcional ? { direcao: c } : {}), criadaRodada: combate!.rodada, ...(rodadas ? { expiraRodada: combate!.rodada + rodadas } : {}), concentracao: false, auto: false })
       .then(() => toast(`${modeloZona.nome} criada.`)).catch(erro("Não foi possível criar a zona."));
     setModeloZona(null); setOrigemZona(null); setPassandoZona(null);
+  }
+  /** Paredes e portas: cada aresta pintada grava só o próprio campo (arrastar não atropela). */
+  function editarMuro(aresta: string) {
+    if (!muro) return;
+    const novo = tipoDaFerramenta(muro);
+    const atual = combate!.paredes ?? {};
+    if (novo === null ? !(aresta in atual) : atual[aresta] === novo) return;
+    if (novo !== null && !(aresta in atual) && Object.keys(atual).length >= MAX_PAREDES) return toast(`No máximo ${MAX_PAREDES} paredes e portas.`, "erro");
+    definirParede(mesa.id, cid, aresta, novo).catch(erro("Não foi possível gravar a parede."));
+  }
+  function alternarPortaMuro(aresta: string) {
+    const t = combate!.paredes?.[aresta];
+    if (t) definirParede(mesa.id, cid, aresta, alternarPorta(t)).catch(erro("Não foi possível mexer na porta."));
   }
   const gradeAtual = combate.grade;
   const turnoAtual = combate.turnoId;
@@ -264,9 +307,12 @@ export default function TelaCombateMestre() {
             regra={regra}
             pintando={pintando}
             aoAlternarTerreno={alternarTerreno}
+            muros={{ dados: combate.paredes, editando: !!muro, aoEditar: editarMuro, aoAlternarPorta: alternarPortaMuro }}
             ferramentas={
               <>
-                <button type="button" onClick={() => setPintando(!pintando)} aria-pressed={pintando} className={`rounded-md border px-2.5 py-1.5 ${pintando ? "border-warn bg-warn/15 text-warn" : "border-border hover:border-accent-hover"}`}>Terreno difícil</button>
+                <button type="button" onClick={() => { setPintando(!pintando); setMuro(null); }} aria-pressed={pintando} className={`rounded-md border px-2.5 py-1.5 ${pintando ? "border-warn bg-warn/15 text-warn" : "border-border hover:border-accent-hover"}`}>Terreno difícil</button>
+                <FerramentasMuros valor={muro} aoMudar={(f) => { setMuro(f); if (f) setPintando(false); }} />
+                <button type="button" onClick={() => atualizarCombate(mesa.id, cid, { nevoa: !combate.nevoa }).catch(erro("Falha ao gravar."))} aria-pressed={!!combate.nevoa} title="Névoa de guerra: os jogadores só veem o que o grupo enxerga (as paredes bloqueiam a visão) e o que já exploraram. Você continua vendo tudo." className={`rounded-md border px-2.5 py-1.5 ${combate.nevoa ? "border-accent bg-accent/15 text-accent-soft" : "border-border hover:border-accent-hover"}`}>Névoa de guerra</button>
               </>
             }
             maisFerramentas={

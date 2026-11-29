@@ -4,6 +4,10 @@ Registro curto de **mudanças de comportamento** que alteraram esta base (mais r
 
 Se uma alteração de código **não** afeta nenhuma feature, fluxo, regra de acesso, modelo de dados ou rota, registre mesmo assim com `sem impacto na base` (isso marca a revisão como feita).
 
+- 2026-11-28: Tracking de combate: **névoa de guerra e visão** (`Combate.nevoa`, `lib/combate/visao.ts`, `useNevoa`): com a névoa ligada pelo mestre, o jogador vê o que o grupo enxerga (paredes e portas fechadas bloqueiam; porta aberta dá o cone de visão), lembra o que já viu e não vê inimigos fora da vista. Na preparação a névoa não memoriza nada (ao começar, só o que se vê). Iniciativa do jogador só lista inimigos já avistados. Botão **Prévia dos jogadores** no preparo/plano. Névoa **ligada por padrão** e configurável no preparo e no plano (`PlanoBatalha.nevoa`). Páginas: features/tracking-de-combate.md.
+- 2026-11-28: Tracking de combate: **paredes e portas** nas arestas da grade (`Combate.paredes`, `lib/combate/paredes.ts`), desenháveis no preparo/plano e no combate; o mestre abre e fecha portas. Base para luz e visão (ainda não implementadas). Páginas: features/tracking-de-combate.md.
+- 2026-11-28: `Dialog` passa a rolar por dentro quando o conteúdo excede a tela (correção de estilo); sem impacto na base.
+- 2026-11-28: Tracking de combate: **Planejar batalha** (mestre): plano salvo em `mesas/{id}/encontros` com mapa, inimigos, posições iniciais, terreno e notas, iniciável depois; `criarCombate` aceita `terreno`. Páginas: features/tracking-de-combate.md.
 - 2026-11-28: Token do jogador passa a ser cadastrado no cabeçalho da ficha D&D 5e e também gravado como foto de perfil (`Jogador.foto`). Páginas: features/tracking-de-combate.md.
 - 2026-11-28: Tracking de combate: o mestre pode trocar (e restaurar) o token de monstros/PdMs no combate pelo menu do combatente; recorte de imagem extraído para `lib/combate/prepararToken.ts`. Páginas: features/tracking-de-combate.md.
 - 2026-11-28: Tracking de combate: índice de tokens (`src/data/dnd5e/mm/tokens.json`) regerado com o ícone corrigido de um monstro; sem impacto na base (já descrito em features/tracking-de-combate.md).
